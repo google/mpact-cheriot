@@ -1407,8 +1407,8 @@ TEST_F(RiscVCheriotInstructionsTest, CScStoreLocalCapViolationBackwardSentry) {
   inst()->Execute(nullptr);
   EXPECT_FALSE(trap_taken());
   memory()->Load(kMemAddress + 0x200, db, tag_db, nullptr, nullptr);
-  // Expect the tag to be cleared.
-  EXPECT_EQ(tag_db->Get<uint8_t>(0), 0);
+  // A global backward sentry is stored like any other global capability.
+  EXPECT_EQ(tag_db->Get<uint8_t>(0), 1);
   EXPECT_EQ(db->Get<uint32_t>(0), c3_reg()->address());
   EXPECT_EQ(db->Get<uint32_t>(1), c3_reg()->Compress());
 
