@@ -96,6 +96,14 @@ constexpr char kC5[] = "c15";
 constexpr int kC1Num = 11;
 constexpr int kPccNum = 0b1'00000;
 
+// The object type as software reads it (CGetType, and the 3-bit field in
+// memory): the low 3 bits, with bit 3 set for a non-zero type on a
+// non-executable capability (CHERIoT-Sail encCapabilityToCapability).
+uint32_t ArchObjectType(uint32_t o_type, bool executable) {
+  o_type &= 0b111;
+  return (o_type != 0 && !executable) ? (o_type | 0b1000) : o_type;
+}
+
 constexpr uint32_t kInstAddress = 0x2468;
 constexpr uint32_t kMemAddress = 0x1000;
 
@@ -1463,7 +1471,8 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   for (uint32_t o_type = 0; o_type < 18; o_type++) {
     c2_reg()->set_address(o_type);
     inst()->Execute(nullptr);
-    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b111);
+    EXPECT_EQ(ArchObjectType(c3_reg()->object_type(), false),
+              ArchObjectType(o_type, false));
     // For executable or illegal object types the tag will be false.
     if ((o_type <= 8) || (o_type > 15)) {
       EXPECT_FALSE(c3_reg()->tag());
@@ -1476,7 +1485,8 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   for (uint32_t o_type = 0; o_type < 18; o_type++) {
     c2_reg()->set_address(o_type);
     inst()->Execute(nullptr);
-    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b111);
+    EXPECT_EQ(ArchObjectType(c3_reg()->object_type(), true),
+              ArchObjectType(o_type, true));
     // For executable object types the tag should be true.
     if ((o_type == OT::kInterruptInheritingSentry) ||
         (o_type == OT::kInterruptDisablingForwardSentry) ||
@@ -1495,14 +1505,16 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   c2_reg()->set_address(14);
   c1_reg()->ResetMemoryRoot();
   inst()->Execute(nullptr);
-  EXPECT_EQ(c3_reg()->object_type(), 14 & 0b111);
+  EXPECT_EQ(ArchObjectType(c3_reg()->object_type(), false),
+            ArchObjectType(14, false));
   EXPECT_FALSE(c3_reg()->tag());
   // Attempt sealing using a sealed capability.
   c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(kDataSeal10);
   EXPECT_TRUE(c2_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
   inst()->Execute(nullptr);
-  EXPECT_EQ(c3_reg()->object_type(), 10 & 0b111);
+  EXPECT_EQ(ArchObjectType(c3_reg()->object_type(), false),
+            ArchObjectType(10, false));
   EXPECT_FALSE(c3_reg()->tag());
 }
 
@@ -1864,6 +1876,34 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
+}
+
+// CSeal with a data object type, then CUnseal with the same authority. ISA,
+// CSeal: cd "is sealed with otype equal to the address field of capability
+// register cs2"; object types are 4 bits, data capabilities use 9 to 15
+// (CHERIoT-Sail CSeal). Before: only 3 bits were kept, so type 10 was stored as
+// 2 and unsealing with the authority that sealed it failed. Expected: for each
+// type 9 to 15 the sealed capability is tagged and has that type, and unsealing
+// it with the sealing root at that address gives back a tagged, unsealed
+// capability.
+TEST_F(RiscVCheriotInstructionsTest, CSealDataTypeRoundTrip) {
+  for (uint32_t o_type = 9; o_type <= 15; o_type++) {
+    ResetInstruction(kInstSizeNormal);
+    inst()->set_semantic_function(&CheriotCSeal);
+    AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+    c1_reg()->ResetMemoryRoot();
+    c2_reg()->ResetSealingRoot();
+    c2_reg()->set_address(o_type);
+    inst()->Execute(nullptr);
+    EXPECT_TRUE(c3_reg()->tag()) << o_type;
+    EXPECT_EQ(c3_reg()->object_type(), o_type);
+    ResetInstruction(kInstSizeNormal);
+    inst()->set_semantic_function(&CheriotCUnseal);
+    AppendCapabilityOperands(inst(), {kC3, kC2}, {kC4});
+    inst()->Execute(nullptr);
+    EXPECT_TRUE(c4_reg()->tag()) << o_type;
+    EXPECT_EQ(c4_reg()->object_type(), OT::kUnsealed);
+  }
 }
 
 }  // namespace

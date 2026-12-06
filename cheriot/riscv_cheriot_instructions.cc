@@ -536,7 +536,7 @@ void CheriotCSeal(const Instruction* instruction) {
   cd->CopyFrom(*cs1);
   cd->set_object_type(
       cs2_address &
-      ((1 << (CapReg::kObjectType[0] - CapReg::kObjectType[1] + 1))) - 1);
+      ((1 << (CapReg::kObjectType[0] - CapReg::kObjectType[1] + 1 + 1))) - 1);
   if (!permitted || !valid) cd->Invalidate();
 }
 
