@@ -98,7 +98,9 @@ void CheriotCAndPerm(const Instruction* instruction) {
   auto perms_to_keep = generic::GetInstructionSource<uint32_t>(instruction, 1);
   auto new_perms = perms & perms_to_keep;
   auto* cap_dest = GetCapDest(instruction, 0);
-  bool valid = !cap_src->IsSealed();
+  bool valid = !cap_src->IsSealed() ||
+               ((perms_to_keep | CheriotRegister::kPermitGlobal) &
+                CheriotRegister::kPermitMask) == CheriotRegister::kPermitMask;
   cap_dest->CopyFrom(*cap_src);
   cap_dest->ClearPermissions(perms ^ new_perms);
   if (!valid) cap_dest->Invalidate();
