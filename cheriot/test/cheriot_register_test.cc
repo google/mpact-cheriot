@@ -482,6 +482,83 @@ TEST_F(CheriotRegisterTest, CopyFrom) {
   EXPECT_EQ(cap_reg_copy->object_type(), cap_reg()->object_type());
 }
 
+// CopyFrom keeps the encoded bits, also when a register is copied onto itself.
+// Rule: moving a capability between registers (CMove, CSetAddr cd, cd, a trap
+// copying PCC to MEPCC) does not change its 64-bit memory representation
+// (CHERIoT ISA); CSetEqualExact and a store of the register must see the
+// original bits.
+// Set-up: metadata 0x040200 (exponent 1) and 0x000400 (exponent 0) both decode
+// to base 0 and top 2, so only the encoded bits show a re-encoding. The
+// register is copied to a second register and onto itself.
+// Before (upstream): CopyFrom went through set_top and set_base, which mark the
+// bounds dirty, so the next Compress re-encoded them at the smallest exponent
+// and returned 0x000400; a copy onto itself did the same (CSetAddr c11, c11).
+// Expected: both registers stay untagged at address 0 and Compress returns
+// 0x040200.
+TEST_F(CheriotRegisterTest, CopyFromKeepsEncoding) {
+  constexpr uint32_t kMetadata = 0x040200;
+  auto cap_reg_copy = std::make_unique<CheriotRegister>(arch_state_, "copy");
+  cap_reg()->Expand(/*address=*/0, kMetadata, /*tag=*/false);
+  ASSERT_EQ(cap_reg()->Compress(), kMetadata);
+  cap_reg_copy->CopyFrom(*cap_reg());
+  cap_reg()->CopyFrom(*cap_reg());
+  for (CheriotRegister* reg : {cap_reg(), cap_reg_copy.get()}) {
+    EXPECT_FALSE(reg->tag());
+    EXPECT_EQ(reg->address(), 0);
+    EXPECT_EQ(reg->Compress(), kMetadata);
+  }
+}
+
+// CopyFrom keeps a null capability (an integer held in a capability register).
+// Rule: a copy is the same capability, so every field, the encoded bits and the
+// bounds derived after a later address change must match the source (CHERIoT
+// ISA, CMove).
+// Set-up: the source is left as WriteCapIntResult leaves a register after an
+// integer write (null capability, address 0x1234). It is copied to a second
+// register and onto itself; then all three move to address 0x5678.
+// Before (upstream): a null source was not copied field by field; the copy was
+// rebuilt with Expand(address, 0, false). The fields and bits match here, but
+// the copy (and a register copied onto itself) lost the null flag, so code that
+// treats a null register specially (SetBounds, for one) no longer did.
+// Expected: tag, address, base, top, length, permissions, object type, encoded
+// bits and the null flag equal the source's, before and after the address
+// change.
+TEST_F(CheriotRegisterTest, CopyFromKeepsNull) {
+  constexpr uint32_t kAddress = 0x1234;
+  auto source = std::make_unique<CheriotRegister>(arch_state_, "source");
+  // As WriteCapIntResult leaves a register after an integer write.
+  source->ResetNull();
+  source->data_buffer()->Set<uint32_t>(0, kAddress);
+  source->Invalidate();
+  source->set_is_null();
+  auto copy = std::make_unique<CheriotRegister>(arch_state_, "copy");
+  auto self = std::make_unique<CheriotRegister>(arch_state_, "self");
+  self->ResetNull();
+  self->data_buffer()->Set<uint32_t>(0, kAddress);
+  self->Invalidate();
+  self->set_is_null();
+  copy->CopyFrom(*source);
+  self->CopyFrom(*self);
+  for (CheriotRegister* reg : {copy.get(), self.get()}) {
+    EXPECT_EQ(reg->tag(), source->tag());
+    EXPECT_EQ(reg->address(), source->address());
+    EXPECT_EQ(reg->base(), source->base());
+    EXPECT_EQ(reg->top(), source->top());
+    EXPECT_EQ(reg->length(), source->length());
+    EXPECT_EQ(reg->permissions(), source->permissions());
+    EXPECT_EQ(reg->object_type(), source->object_type());
+    EXPECT_EQ(reg->Compress(), source->Compress());
+    EXPECT_EQ(reg->is_null(), source->is_null());
+  }
+  for (CheriotRegister* reg : {source.get(), copy.get(), self.get()})
+    reg->SetAddress(0x5678);
+  for (CheriotRegister* reg : {copy.get(), self.get()}) {
+    EXPECT_EQ(reg->base(), source->base());
+    EXPECT_EQ(reg->top(), source->top());
+    EXPECT_EQ(reg->Compress(), source->Compress());
+  }
+}
+
 // Test compress/expand of bounds.
 TEST_F(CheriotRegisterTest, CompressExpand) {
   // First some random combinations.
