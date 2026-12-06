@@ -733,7 +733,9 @@ void CheriotState::SignalReturnFromInterrupt() {
 void CheriotState::CheckForInterrupt() {
   // Get global interrupts enable bit.
   bool mie = mstatus_->mie();
-  // No interrupts can be taken.
+  // Drop an interrupt found while MIE was 1; none can be taken now.
+  is_interrupt_available_ = false;
+  available_interrupt_code_ = InterruptCode::kNone;
   if (!mie) return;
 
   // Get pending and enabled interrupts.
@@ -750,7 +752,7 @@ void CheriotState::CheckForInterrupt() {
 // Take the interrupt that is pending.
 void CheriotState::TakeAvailableInterrupt(uint64_t epc) {
   // Make sure an interrupt is set as pending by CheckForInterrupt.
-  if (!is_interrupt_available_) return;
+  if (!is_interrupt_available_ || !mstatus_->mie()) return;
   // Initiate the interrupt.
   Trap(/*is_interrupt*/ true, 0, *available_interrupt_code_, epc, nullptr);
   // Clear pending interrupt.
