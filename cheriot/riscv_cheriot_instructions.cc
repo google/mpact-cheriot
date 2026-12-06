@@ -699,9 +699,9 @@ void CheriotCUnseal(const Instruction* instruction) {
   auto* cd = GetCapDest(instruction, 0);
   bool valid = true;
   if (!cs2->tag() || !cs1->IsSealed() || cs2->IsSealed() ||
-      (cs2->address() != cs1->object_type()) ||
       !cs2->HasPermission(CapReg::kPermitUnseal) ||
-      (cs2->address() < cs2->base()) || (cs2->address() >= cs2->top())) {
+      (cs1->object_type() < cs2->base()) ||
+      (cs1->object_type() >= cs2->top())) {
     valid = false;
   }
   auto cs2_permissions = cs2->permissions();
