@@ -1866,4 +1866,91 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
 }
 
+// CSetBounds covers the requested range. ISA, CSetBounds: "If the resulting
+// capability cannot be represented exactly the base will be rounded down and
+// the length will be rounded up by the smallest amount needed to form a
+// representable capability covering the requested bounds." The bounds are those
+// of the 64-bit memory representation, so the check decodes the result's
+// metadata again (Expand of Compress), as a store and reload would. Example:
+// base 0x7fff3, length 0x3ff needs exponent 1, and rounding makes the length
+// 0x400, which needs exponent 2: base 0x7fff0, top 0x803f4. Before: after the
+// exponent was bumped, the top was rounded up by 2^1 (the old exponent) instead
+// of 2^2, giving top 0x803f2, which exponent 2 cannot encode; the encoded top
+// was 0x803f0, below the requested top 0x803f2. Expected: for every request in
+// the sweep, the decoded base <= requested base, the decoded top >= requested
+// top, they equal the register's own base and top, and the tag is kept (the
+// request lies inside the memory root).
+TEST_F(RiscVCheriotInstructionsTest, CSetBoundsCoversRequest) {
+  inst()->set_semantic_function(&CheriotCSetBounds);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  int failures = 0;
+  std::string first;
+  for (uint32_t req_base : {0x1'0001u, 0x1'2345u, 0x7'fff3u}) {
+    for (uint32_t len = 0x1f0; len < 0x1000; len++) {
+      c1_reg()->ResetMemoryRoot();
+      c1_reg()->set_address(req_base);
+      c2_reg()->set_address(len);
+      inst()->Execute(nullptr);
+      uint64_t req_top = static_cast<uint64_t>(req_base) + len;
+      CheriotRegister decoded(state(), "decoded");
+      decoded.Expand(c3_reg()->address(), c3_reg()->Compress(),
+                     c3_reg()->tag());
+      if (decoded.base() > req_base || decoded.top() < req_top ||
+          !c3_reg()->tag() || decoded.base() != c3_reg()->base() ||
+          decoded.top() != c3_reg()->top()) {
+        if (failures++ == 0) {
+          first = absl::StrFormat(
+              "base 0x%x len 0x%x: register [0x%x, 0x%llx), encoded [0x%x, "
+              "0x%llx), tag %d",
+              req_base, len, c3_reg()->base(), c3_reg()->top(), decoded.base(),
+              decoded.top(), c3_reg()->tag());
+        }
+      }
+    }
+  }
+  EXPECT_EQ(failures, 0) << "first: " << first;
+}
+
+// CSetBounds past 2^32. CHERIoT-Sail computes the top with one bit more than
+// the address (setCapBounds), so a request ending above 2^32 gets that top and,
+// being outside the source's bounds, an untagged result. Example: base
+// 0xffffff01, length 0x3ff from the memory root. Exponent 1 rounds the length
+// to 0x400, which needs exponent 2: base 0xffffff00, top 0x1'0000'0300.
+// Before: on that exponent-bump path the top of a tagged source was clamped to
+// 2^32, giving [0xffffff00, 0x1'0000'0000), shorter than requested. Expected:
+// base 0xffffff00, top 0x1'0000'0300, no tag (the request ends above the root).
+TEST_F(RiscVCheriotInstructionsTest, CSetBoundsAbove4GiB) {
+  inst()->set_semantic_function(&CheriotCSetBounds);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  c1_reg()->set_address(0xffff'ff01);
+  c2_reg()->set_address(0x3ff);
+  inst()->Execute(nullptr);
+  EXPECT_EQ(c3_reg()->base(), 0xffff'ff00);
+  EXPECT_EQ(c3_reg()->top(), 0x1'0000'0300ULL);
+  EXPECT_FALSE(c3_reg()->tag());
+}
+
+// CSetBounds at the top of the 33-bit range. CHERIoT-Sail truncates the top to
+// 33 bits (setCapBounds, getCapBoundsBits). Example: base 0xffffffff, length
+// 0xffffffff needs the largest exponent; rounding up gives 2^33, which
+// truncates to 0. Before: the register kept top 2^33 while its encoding
+// decoded to 0. Expected: the register's top and the decoded top are both 0,
+// base 0xff000000, no tag.
+TEST_F(RiscVCheriotInstructionsTest, CSetBoundsTopOfRange) {
+  inst()->set_semantic_function(&CheriotCSetBounds);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  c1_reg()->set_address(0xffff'ffff);
+  c2_reg()->set_address(0xffff'ffff);
+  inst()->Execute(nullptr);
+  CheriotRegister decoded(state(), "decoded");
+  decoded.Expand(c3_reg()->address(), c3_reg()->Compress(), c3_reg()->tag());
+  EXPECT_EQ(c3_reg()->base(), 0xff00'0000);
+  EXPECT_EQ(c3_reg()->top(), 0);
+  EXPECT_EQ(decoded.base(), c3_reg()->base());
+  EXPECT_EQ(decoded.top(), c3_reg()->top());
+  EXPECT_FALSE(c3_reg()->tag());
+}
+
 }  // namespace

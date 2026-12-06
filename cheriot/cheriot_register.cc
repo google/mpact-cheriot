@@ -167,17 +167,16 @@ bool CheriotRegister::SetBounds(uint32_t req_base, uint64_t req_length) {
   // only happen once, so no need to recheck.
   if (new_exp > exp) {
     new_top = static_cast<uint64_t>(new_base) + new_length;
-    if (tag() && (new_top > 0x1'0000'0000ULL)) new_top = 0x1'0000'0000ULL;
     exp_mask = (1ULL << new_exp) - 1;
     // Adjust base and top as needed.
     new_base &= ~exp_mask;
     new_top_correction = static_cast<uint64_t>((new_top & exp_mask) != 0);
     new_top &= ~exp_mask;
     // Correct for any truncation.
-    new_top += new_top_correction << exp;
+    new_top += new_top_correction << new_exp;
   }
-  // Set the top and base.
-  set_top(new_top);
+  // Set the top and base. The top has 33 bits, as decoding it gives.
+  set_top(new_top & 0x1'ffff'ffffULL);
   set_base(new_base);
   raw_ = Compress();
   // If the address is not in bounds, clear the tag.
