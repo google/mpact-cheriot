@@ -241,7 +241,8 @@ void CreateCsrs(CheriotState* state, std::vector<RiscVCsrInterface*>& csr_vec) {
                std::numeric_limits<T>::max(), 0, state, minstret),
            nullptr);
   CHECK_NE(CreateCsr<RiscVShadowCsr<T>>(
-               state, csr_vec, "instreth", RiscVCsrEnum::kInstretH,
+               state, csr_vec, "instreth",
+               static_cast<RiscVCsrEnum>(*RiscVCheriotCsrEnum::kInstretH),
                std::numeric_limits<T>::max(), 0, state, minstreth),
            nullptr);
   // cycle/cycleh

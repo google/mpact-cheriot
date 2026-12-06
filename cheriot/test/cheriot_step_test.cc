@@ -151,4 +151,29 @@ TEST_F(CheriotStepTest, MissingCsrIsIllegal) {
   EXPECT_EQ(Creg(1)->address(), 0xdead'beef);
 }
 
+// The number of instreth.
+// Rule: "0xC82 instreth: Upper 32 bits of instret, RV32 only." (RISC-V
+// privileged ISA, counter CSRs); instreth is a read-only shadow of minstreth.
+// Program: minstreth set to 0x1234; csrr x1, instreth (0xc82020f3), x1 preset
+// to 0xdeadbeef; then csrr x1, 0x082 (0x082020f3).
+// Before (upstream): instreth was CSR 0x082, so 0xC82 did not exist and 0x082
+// read the counter.
+// Expected: 0xC82 reads minstreth (0x1234); 0x082 is an illegal instruction.
+TEST_F(CheriotStepTest, InstrethIsC82) {
+  auto minstreth = state_->csr_set()->GetCsr("minstreth");
+  CHECK_OK(minstreth.status());
+  minstreth.value()->Set(0x1234u);
+  Creg(1)->set_address(0xdead'beef);
+  Put32(kCode, 0xc820'20f3);  // csrr x1, instreth
+  Step();
+  ExpectNoTrap(kCode + 4);
+  EXPECT_EQ(Creg(1)->address(), 0x1234);
+}
+
+TEST_F(CheriotStepTest, Csr082IsIllegal) {
+  Put32(kCode, 0x0820'20f3);  // csrr x1, 0x082
+  Step();
+  ExpectIllegal(kCode);
+}
+
 }  // namespace
