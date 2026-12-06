@@ -61,6 +61,7 @@ using ::mpact::sim::cheriot::CheriotCGetHigh;
 using ::mpact::sim::cheriot::CheriotCGetLen;
 using ::mpact::sim::cheriot::CheriotCGetPerm;
 using ::mpact::sim::cheriot::CheriotCGetTag;
+using ::mpact::sim::cheriot::CheriotCGetTop;
 using ::mpact::sim::cheriot::CheriotCGetType;
 using ::mpact::sim::cheriot::CheriotCIncAddr;
 using ::mpact::sim::cheriot::CheriotCJal;
@@ -1864,6 +1865,44 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
+}
+
+// CGetTop and CGetLen saturate. ISA, CGetTop: "the actual top of capabilities
+// can be 2^32; CGetTop will return the maximum value of 2^32 - 1 in this case";
+// CHERIoT-Sail returns 0xffffffff for any top or length above it ("if top >
+// cap_max_addr then cap_max_addr"). Larger values occur on untagged
+// capabilities, here built with CSetBounds. Before: only exactly 2^32 was
+// saturated, larger values lost their upper bits. Expected: 0xffffffff for a
+// top of 0x1'0000'0100 and for a length above 2^32.
+TEST_F(RiscVCheriotInstructionsTest, CGetTopAndLenSaturate) {
+  // c3: untagged, base 0xffffff00, top 0x1'0000'0100.
+  inst()->set_semantic_function(&CheriotCSetBounds);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  c1_reg()->Invalidate();
+  c1_reg()->set_address(0xffff'ff00);
+  c2_reg()->set_address(0x200);
+  inst()->Execute(nullptr);
+  ASSERT_GT(c3_reg()->top(), 0xffff'ffffULL);
+  ResetInstruction(kInstSizeNormal);
+  inst()->set_semantic_function(&CheriotCGetTop);
+  AppendCapabilityOperands(inst(), {kC3}, {kC4});
+  inst()->Execute(nullptr);
+  EXPECT_EQ(c4_reg()->address(), 0xffff'ffff);
+  // c3: untagged, base 0x100, length 0xffffffff, rounded to a length above
+  // 2^32.
+  ResetInstruction(kInstSizeNormal);
+  inst()->set_semantic_function(&CheriotCSetBounds);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->set_address(0x100);
+  c2_reg()->set_address(0xffff'ffff);
+  inst()->Execute(nullptr);
+  ASSERT_GT(c3_reg()->top() - c3_reg()->base(), 0xffff'ffffULL);
+  ResetInstruction(kInstSizeNormal);
+  inst()->set_semantic_function(&CheriotCGetLen);
+  AppendCapabilityOperands(inst(), {kC3}, {kC4});
+  inst()->Execute(nullptr);
+  EXPECT_EQ(c4_reg()->address(), 0xffff'ffff);
 }
 
 }  // namespace
