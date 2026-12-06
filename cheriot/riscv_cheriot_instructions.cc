@@ -610,8 +610,9 @@ void CheriotCSetBoundsRoundDown(const Instruction* instruction) {
 void CheriotCSetEqualExact(const Instruction* instruction) {
   auto* cs1 = GetCapSource(instruction, 0);
   auto* cs2 = GetCapSource(instruction, 1);
-  uint32_t equal =
-      (cs1->tag() == cs2->tag()) && (cs1->Compress() == cs2->Compress());
+  uint32_t equal = (cs1->tag() == cs2->tag()) &&
+                   (cs1->Compress() == cs2->Compress()) &&
+                   (cs1->address() == cs2->address());
   WriteCapIntResult(instruction, 0, equal);
 }
 
