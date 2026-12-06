@@ -612,6 +612,11 @@ absl::Status CheriotTop::WriteRegister(const std::string& name,
     std::string component;
     std::string cap_reg_name;
     if (RE2::FullMatch(name, *cap_reg_re_, &cap_reg_name, &component)) {
+      iter = state_->registers()->find(cap_reg_name);
+      if (iter == state_->registers()->end()) {
+        return absl::NotFoundError(
+            absl::StrCat("Register '", name, "' not found"));
+      }
       auto* cap_reg = static_cast<CheriotRegister*>(iter->second);
       if (component == "top") {
         value = std::min<uint64_t>(value, 0x1'0000'0000ULL);
@@ -666,6 +671,7 @@ absl::Status CheriotTop::WriteRegister(const std::string& name,
     }
     auto* csr = *result;
     csr->Set(static_cast<uint32_t>(value));
+    return absl::OkStatus();
   }
 
   // If stopped at a software breakpoint and the pc is changed, change the
