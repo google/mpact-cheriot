@@ -598,6 +598,40 @@ slot riscv32c {
     cnop{},
       disasm: "c.nop",
       semfunc: "&RiscVINop";
+    // Zcb.
+    zcb_clbu{(: c3rs1, I_clb_uimm2 : ), (: : c3rd)},
+      disasm: "c.lbu", "%c3rd, %I_clb_uimm2(%c3rs1)",
+      semfunc: "&RiscVILbu", "&RiscVILbuChild";
+    zcb_clhu{(: c3rs1, I_clh_uimm2 : ), (: : c3rd)},
+      disasm: "c.lhu", "%c3rd, %I_clh_uimm2(%c3rs1)",
+      semfunc: "&RiscVILhu", "&RiscVILhuChild";
+    zcb_clh{(: c3rs1, I_clh_uimm2 : ), (: : c3rd)},
+      disasm: "c.lh", "%c3rd, %I_clh_uimm2(%c3rs1)",
+      semfunc: "&RiscVILh", "&RiscVILhChild";
+    zcb_csb{: c3rs1, I_clb_uimm2, c3cs2 : },
+      disasm: "c.sb", "%c3cs2, %I_clb_uimm2(%c3rs1)",
+      semfunc: "&RiscVISb";
+    zcb_csh{: c3rs1, I_clh_uimm2, c3cs2 : },
+      disasm: "c.sh", "%c3cs2, %I_clh_uimm2(%c3rs1)",
+      semfunc: "&RiscVISh";
+    zcb_zext_b{: c3rs1 : c3rs1},
+      disasm: "c.zext.b", "%c3rs1",
+      semfunc: "&ZcbZextB";
+    zcb_sext_b{: c3rs1 : c3rs1},
+      disasm: "c.sext.b", "%c3rs1",
+      semfunc: "&ZcbSextB";
+    zcb_zext_h{: c3rs1 : c3rs1},
+      disasm: "c.zext.h", "%c3rs1",
+      semfunc: "&ZcbZextH";
+    zcb_sext_h{: c3rs1 : c3rs1},
+      disasm: "c.sext.h", "%c3rs1",
+      semfunc: "&ZcbSextH";
+    zcb_not{: c3rs1 : c3rs1},
+      disasm: "c.not", "%c3rs1",
+      semfunc: "&ZcbNot";
+    zcb_mul{: c3rs1, c3rs2 : c3rs1},
+      disasm: "c.mul", "%c3rs1, %c3rs2",
+      semfunc: "&MMul";
     chint{},
       disasm: "c.hint",
       semfunc: "&RiscVINop";

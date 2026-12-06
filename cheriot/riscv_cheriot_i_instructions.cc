@@ -96,6 +96,37 @@ void RiscVIXor(const Instruction* instruction) {
       instruction, [](UIntReg a, UIntReg b) { return a ^ b; });
 }
 
+void ZcbZextB(const Instruction* instruction) {
+  RVCheriotUnaryOp<RegisterType, UIntReg, UIntReg>(
+      instruction, [](UIntReg a) -> UIntReg { return a & 0xff; });
+}
+
+void ZcbSextB(const Instruction* instruction) {
+  RVCheriotUnaryOp<RegisterType, UIntReg, UIntReg>(
+      instruction, [](UIntReg a) -> UIntReg {
+        return static_cast<UIntReg>(
+            static_cast<int32_t>(static_cast<int8_t>(a)));
+      });
+}
+
+void ZcbZextH(const Instruction* instruction) {
+  RVCheriotUnaryOp<RegisterType, UIntReg, UIntReg>(
+      instruction, [](UIntReg a) -> UIntReg { return a & 0xffff; });
+}
+
+void ZcbSextH(const Instruction* instruction) {
+  RVCheriotUnaryOp<RegisterType, UIntReg, UIntReg>(
+      instruction, [](UIntReg a) -> UIntReg {
+        return static_cast<UIntReg>(
+            static_cast<int32_t>(static_cast<int16_t>(a)));
+      });
+}
+
+void ZcbNot(const Instruction* instruction) {
+  RVCheriotUnaryOp<RegisterType, UIntReg, UIntReg>(
+      instruction, [](UIntReg a) -> UIntReg { return ~a; });
+}
+
 void RiscVISll(const Instruction* instruction) {
   RVCheriotBinaryOp<RegisterType, UIntReg, UIntReg>(
       instruction, [](UIntReg a, UIntReg b) { return a << (b & 0x1f); });

@@ -448,6 +448,38 @@ format CA[16] : Inst16Format {
     unsigned rd[5] = 0b01, rs1p;
 };
 
+// Zcb byte and halfword loads and stores: uimm[0] is bit 6, uimm[1] bit 5 (halfword: bit 6 is
+// funct1 and uimm[0] is 0).
+format CLB[16] : Inst16Format {
+  fields:
+    unsigned func6[6];
+    unsigned rs1p[3];
+    unsigned b6[1];
+    unsigned b5[1];
+    unsigned rdp[3];
+    unsigned op[2];
+  overlays:
+    unsigned rs1[5] = 0b01, rs1p;
+    unsigned rd[5] = 0b01, rdp;
+    unsigned rs2[5] = 0b01, rdp;
+    unsigned clb_uimm[2] = b5, b6;
+    unsigned clh_uimm[2] = b5, 0b0;
+};
+
+// Zcb unary operations and c.mul on rd'/rs1' (bits 9:7) and rs2' (bits 4:2).
+format CU[16] : Inst16Format {
+  fields:
+    unsigned func6[6];
+    unsigned rs1p[3];
+    unsigned func2[2];
+    unsigned func3b[3];
+    unsigned op[2];
+  overlays:
+    unsigned rd[5] = 0b01, rs1p;
+    unsigned rs1[5] = 0b01, rs1p;
+    unsigned rs2[5] = 0b01, func3b;
+};
+
 // Compact instruction encodings.
 instruction group RiscVCheriotInst16[16] : Inst16Format {
   caddi4spn : CIW: func3 == 0b000, op == 0b00, imm8 != 0;
@@ -495,4 +527,16 @@ instruction group RiscVCheriotInst16[16] : Inst16Format {
   cheriot_cjr_cra   : CR : func4 == 0b1000, rs1 == 1, rs2 == 0, op == 0b10;
   cheriot_cjalr_cra : CR : func4 == 0b1001, rs1 != 0, rs2 == 0, op == 0b10;
   cunimp : Inst16Format : func3 == 0b000, bits == 0b0'00000'00000, op == 0b00;
+  // Zcb (Ibex implements it in CHERIoT mode).
+  zcb_clbu   : CLB : func6 == 0b100'000, op == 0b00;
+  zcb_clhu   : CLB : func6 == 0b100'001, b6 == 0, op == 0b00;
+  zcb_clh    : CLB : func6 == 0b100'001, b6 == 1, op == 0b00;
+  zcb_csb    : CLB : func6 == 0b100'010, op == 0b00;
+  zcb_csh    : CLB : func6 == 0b100'011, b6 == 0, op == 0b00;
+  zcb_zext_b : CU  : func6 == 0b100'111, func2 == 0b11, func3b == 0b000, op == 0b01;
+  zcb_sext_b : CU  : func6 == 0b100'111, func2 == 0b11, func3b == 0b001, op == 0b01;
+  zcb_zext_h : CU  : func6 == 0b100'111, func2 == 0b11, func3b == 0b010, op == 0b01;
+  zcb_sext_h : CU  : func6 == 0b100'111, func2 == 0b11, func3b == 0b011, op == 0b01;
+  zcb_not    : CU  : func6 == 0b100'111, func2 == 0b11, func3b == 0b101, op == 0b01;
+  zcb_mul    : CU  : func6 == 0b100'111, func2 == 0b10, op == 0b01;
 };

@@ -233,6 +233,21 @@ generic::Instruction* CheriotTestRigDecoder::DecodeInstruction(
       rs1 = encoding::c_s::ExtractRs1(inst_word16);
       rs2 = encoding::c_s::ExtractRs2(inst_word16);
       break;
+    case FormatEnum::kCLB:  // Zcb loads: rd' and rs1'. Stores: rs1' and rs2'.
+      rs1 = encoding::c_l_b::ExtractRs1(inst_word16);
+      if ((opcode == OpcodeEnum::kZcbCsb) || (opcode == OpcodeEnum::kZcbCsh)) {
+        rs2 = encoding::c_l_b::ExtractRs2(inst_word16);
+      } else {
+        rd = encoding::c_l_b::ExtractRd(inst_word16);
+      }
+      break;
+    case FormatEnum::kCU:  // Zcb unary operations: rd'/rs1'. c.mul adds rs2'.
+      rd = encoding::c_u::ExtractRd(inst_word16);
+      rs1 = encoding::c_u::ExtractRs1(inst_word16);
+      if (opcode == OpcodeEnum::kZcbMul) {
+        rs2 = encoding::c_u::ExtractRs2(inst_word16);
+      }
+      break;
     case FormatEnum::kCSS:  // 1 reg operand: rs2.
       // cswsp, csdsp
       rd = 0;
