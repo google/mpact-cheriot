@@ -224,12 +224,17 @@ void CreateCsrs(CheriotState* state, std::vector<RiscVCsrInterface*>& csr_vec) {
       /*read_mask=*/0xffff'fff0, /*write_mask=*/0xffff'fff0, state);
   CHECK_NE(mshwmb, nullptr);
 
-  // mccsr.
-  auto* mccsr = CreateCsr<RiscVSimpleCsr<T>>(
-      state, csr_vec, "mccsr", *RiscVCheriotCsrEnum::kMCcsr,
-      /*initial_value=*/0x3,
-      /*read_mask=*/0x3, /*write_mask=*/0x2, state);
-  CHECK_NE(mccsr, nullptr);
+  // No mccsr (CHERIoT-Sail, Ibex). Ibex's performance counters, none configured
+  // (read 0, writes ignored): mcountinhibit, mhpmevent3-31, mhpmcounter3-31(h)
+  // and hpmcounter3-31(h).
+  CreateCsr<RiscVSimpleCsr<T>>(state, csr_vec, "mcountinhibit", 0x320, 0, 0, 0,
+                               state);
+  for (unsigned base : {0x320u, 0xb00u, 0xb80u, 0xc00u, 0xc80u}) {
+    for (unsigned i = base + 3; i < base + 32; ++i) {
+      CreateCsr<RiscVSimpleCsr<T>>(state, csr_vec, absl::StrCat("hpm", i), i, 0,
+                                   0, 0, state);
+    }
+  }
 
   // Supervisor level CSRs
   // None in CHERIoT.
@@ -504,6 +509,12 @@ void CheriotState::StoreMemory(const Instruction* inst, uint64_t address,
   if ((address32 >= mshwmb_->GetUint32()) &&
       (address32 < mshwm_->GetUint32())) {
     mshwm_->Set(address32);
+  }
+  uint32_t last32 = address32 + db->size<uint8_t>() - 1;
+  if ((last32 & ~3u) != (address32 & ~3u) &&
+      (last32 & ~3u) >= mshwmb_->GetUint32() &&
+      (last32 & ~3u) < mshwm_->GetUint32()) {
+    mshwm_->Set(last32 & ~3u);
   }
   // Forward the store.
   tagged_memory_->Store(address, db);

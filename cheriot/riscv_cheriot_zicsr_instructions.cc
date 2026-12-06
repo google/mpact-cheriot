@@ -101,6 +101,12 @@ bool CheckCsrPermission(int csr_index, Instruction* instruction,
                      (csr_index <= *RiscVCheriotCsrEnum::kMHpmcounter31H)))) {
     return true;
   }
+  // CHERIoT Ibex has no PMP CSRs in CHERIoT mode (pmpcfg0-3, pmpaddr0-15).
+  if (csr_index >= 0x3a0 && csr_index <= 0x3ef) {
+    state->Trap(/*is_interrupt*/ false, 0, *RV_EC::kIllegalInstruction,
+                instruction->address(), instruction);
+    return false;
+  }
   // Check pcc capability.
   if ((required_mode != *PrivilegeMode::kUser) &&
       (!state->pcc()->HasPermission(PB::kPermitAccessSystemRegisters))) {
