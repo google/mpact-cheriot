@@ -1866,4 +1866,32 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
 }
 
+// CSetAddr on an untagged capability. ISA, CSetAddr: "The remaining capability
+// fields are set to what the in-memory representation of cs1 with the address
+// set to rs2 decodes to." The 32 metadata bits are kept and the bounds are
+// decoded relative to the new address. Example: untagged bounds [0x1180,
+// 0x1280) (exponent 0, B = 0x180, T = 0x080), new address 0x3010. CHERIoT-Sail
+// decoding: the address's middle bits 0x010 are below B, so the base comes from
+// the 512-byte region below: base 0x2f80, top 0x3080. Before: the base was set
+// to the new address rounded down to 512 bytes and the length kept, giving
+// [0x3000, 0x3100) and different metadata. Expected: same metadata
+// (Compress()), bounds [0x2f80, 0x3080).
+TEST_F(RiscVCheriotInstructionsTest, CSetAddrUntaggedKeepsMetadata) {
+  inst()->set_semantic_function(&CheriotCSetAddr);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  c1_reg()->set_address(kMemAddress + 0x180);
+  EXPECT_TRUE(c1_reg()->SetBounds(kMemAddress + 0x180, 0x100));
+  c1_reg()->Invalidate();
+  uint32_t metadata = c1_reg()->Compress();
+  constexpr uint32_t kNewAddress = kMemAddress + 0x2010;
+  c2_reg()->set_address(kNewAddress);
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+  EXPECT_EQ(c3_reg()->address(), kNewAddress);
+  EXPECT_EQ(c3_reg()->Compress(), metadata);
+  EXPECT_EQ(c3_reg()->base(), kMemAddress + 0x1f80);
+  EXPECT_EQ(c3_reg()->top(), kMemAddress + 0x2080);
+}
+
 }  // namespace
