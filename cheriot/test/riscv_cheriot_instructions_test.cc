@@ -94,7 +94,7 @@ constexpr char kC4[] = "c14";
 constexpr char kC5[] = "c15";
 // Register number definitions.
 constexpr int kC1Num = 11;
-constexpr int kPccNum = 0b1'00000;
+constexpr int kMtccNum = 0b1'11100;
 
 constexpr uint32_t kInstAddress = 0x2468;
 constexpr uint32_t kMemAddress = 0x1000;
@@ -1722,7 +1722,7 @@ TEST_F(RiscVCheriotInstructionsTest, CSpecialR) {
 
 TEST_F(RiscVCheriotInstructionsTest, CSpecialRException) {
   inst()->set_semantic_function(&CheriotCSpecialR);
-  AppendCapabilityOperands(inst(), {kC1}, {kC3});
+  AppendCapabilityOperands(inst(), {"mtcc"}, {kC3});
   c1_reg()->ResetMemoryRoot();
   // Remove system registers access permission.
   state()->pcc()->ClearPermissions(PB::kPermitAccessSystemRegisters);
@@ -1732,8 +1732,10 @@ TEST_F(RiscVCheriotInstructionsTest, CSpecialRException) {
   EXPECT_TRUE(trap_taken());
   EXPECT_FALSE(trap_is_interrupt());
   EXPECT_EQ(trap_epc(), kInstAddress);
+  // mtval names the special register (S = 1, index 28), not PCC: ISA, mtval of
+  // a CHERI exception; CHERIoT-Sail CSpecialRW uses index 0b1 @ scr.
   EXPECT_EQ(trap_value(),
-            kPccNum << 5 | *CH_EC::kCapExPermitAccessSystemRegistersViolation);
+            kMtccNum << 5 | *CH_EC::kCapExPermitAccessSystemRegistersViolation);
   EXPECT_EQ(trap_exception_code(), CheriotState::kCheriExceptionCode);
   EXPECT_EQ(inst(), trap_inst());
 }
@@ -1751,7 +1753,7 @@ TEST_F(RiscVCheriotInstructionsTest, CSpecialRW) {
 
 TEST_F(RiscVCheriotInstructionsTest, CSpecialRWException) {
   inst()->set_semantic_function(&CheriotCSpecialRW);
-  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  AppendCapabilityOperands(inst(), {kC1, "mtcc"}, {kC3});
   c1_reg()->ResetMemoryRoot();
   c2_reg()->ResetSealingRoot();
   // Remove system registers access permission.
@@ -1762,8 +1764,10 @@ TEST_F(RiscVCheriotInstructionsTest, CSpecialRWException) {
   EXPECT_TRUE(trap_taken());
   EXPECT_FALSE(trap_is_interrupt());
   EXPECT_EQ(trap_epc(), kInstAddress);
+  // mtval names the special register (S = 1, index 28), not PCC: ISA, mtval of
+  // a CHERI exception; CHERIoT-Sail CSpecialRW uses index 0b1 @ scr.
   EXPECT_EQ(trap_value(),
-            kPccNum << 5 | *CH_EC::kCapExPermitAccessSystemRegistersViolation);
+            kMtccNum << 5 | *CH_EC::kCapExPermitAccessSystemRegistersViolation);
   EXPECT_EQ(trap_exception_code(), CheriotState::kCheriExceptionCode);
   EXPECT_EQ(inst(), trap_inst());
 }

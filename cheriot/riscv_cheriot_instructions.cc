@@ -630,7 +630,7 @@ void CheriotCSpecialR(const Instruction* instruction) {
   if (!state->pcc()->HasPermission(CapReg::kPermitAccessSystemRegisters)) {
     state->HandleCheriRegException(
         instruction, instruction->address(),
-        EC::kCapExPermitAccessSystemRegistersViolation, state->pcc());
+        EC::kCapExPermitAccessSystemRegistersViolation, scr);
     return;
   }
   cd->CopyFrom(*scr);
@@ -645,7 +645,7 @@ void CheriotCSpecialRW(const Instruction* instruction) {
   if (!state->pcc()->HasPermission(CapReg::kPermitAccessSystemRegisters)) {
     state->HandleCheriRegException(
         instruction, instruction->address(),
-        EC::kCapExPermitAccessSystemRegistersViolation, state->pcc());
+        EC::kCapExPermitAccessSystemRegistersViolation, scr);
     return;
   }
   auto* temp_reg = state->temp_reg();
