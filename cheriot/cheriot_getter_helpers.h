@@ -47,10 +47,23 @@ inline void Insert(M& map, E entry, G getter) {
   }
 }
 
+// RV32E: notes a register name x16-x31 or c16-c31 (ApplyRv32eRule makes the
+// instruction illegal).
+inline void FlagRv32eRegister(CheriotState* state, const std::string& name) {
+  if (name.size() < 3 || (name[0] != 'x' && name[0] != 'c')) return;
+  int n = 0;
+  for (size_t i = 1; i < name.size(); ++i) {
+    if (name[i] < '0' || name[i] > '9') return;
+    n = n * 10 + (name[i] - '0');
+  }
+  if (n >= 16) state->set_decoded_register_above_x15(true);
+}
+
 // Generic helper functions to create register operands.
 template <typename RegType>
 inline DestinationOperandInterface* GetRegisterDestinationOp(
     CheriotState* state, std::string name, int latency) {
+  FlagRv32eRegister(state, name);
   auto* reg = state->GetRegister<RegType>(name).first;
   return reg->CreateDestinationOperand(latency);
 }
@@ -58,6 +71,7 @@ inline DestinationOperandInterface* GetRegisterDestinationOp(
 template <typename RegType>
 inline DestinationOperandInterface* GetRegisterDestinationOp(
     CheriotState* state, std::string name, int latency, std::string op_name) {
+  FlagRv32eRegister(state, name);
   auto* reg = state->GetRegister<RegType>(name).first;
   return reg->CreateDestinationOperand(latency, op_name);
 }
@@ -78,6 +92,7 @@ inline DestinationOperandInterface* GetCSRSetBitsDestinationOp(
 template <typename RegType>
 inline SourceOperandInterface* GetRegisterSourceOp(CheriotState* state,
                                                    std::string name) {
+  FlagRv32eRegister(state, name);
   auto* reg = state->GetRegister<RegType>(name).first;
   auto* op = reg->CreateSourceOperand();
   return op;
@@ -87,6 +102,7 @@ template <typename RegType>
 inline SourceOperandInterface* GetRegisterSourceOp(CheriotState* state,
                                                    std::string name,
                                                    std::string op_name) {
+  FlagRv32eRegister(state, name);
   auto* reg = state->GetRegister<RegType>(name).first;
   auto* op = reg->CreateSourceOperand(op_name);
   return op;

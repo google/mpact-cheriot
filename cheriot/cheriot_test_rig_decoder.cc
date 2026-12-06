@@ -22,6 +22,7 @@
 #include "cheriot/riscv_cheriot_decoder.h"
 #include "cheriot/riscv_cheriot_encoding.h"
 #include "cheriot/riscv_cheriot_enums.h"
+#include "cheriot/riscv_cheriot_i_instructions.h"
 #include "mpact/sim/generic/instruction.h"
 #include "mpact/sim/generic/program_error.h"
 #include "mpact/sim/generic/type_helpers.h"
@@ -244,7 +245,9 @@ generic::Instruction* CheriotTestRigDecoder::DecodeInstruction(
   }
   // Call the isa decoder to obtain a new instruction object for the instruction
   // word that was parsed above.
+  BeginRv32eDecode(state_);
   auto* instruction = cheriot_isa_->Decode(address, cheriot_encoding_);
+  ApplyRv32eRule(state_, inst_word, instruction);
   // For these formats, sail does not populate the rs1/rs2 address fields.
   if (format == FormatEnum::kIType || format == FormatEnum::kI5Type ||
       format == FormatEnum::kR2Type || format == FormatEnum::kCB ||

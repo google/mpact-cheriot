@@ -399,6 +399,7 @@ cc_library(
         "riscv_cheriot_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_bin_fmt",
@@ -429,6 +430,7 @@ cc_library(
         "riscv_cheriot_rvv_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_rvv_bin_fmt",
@@ -459,6 +461,7 @@ cc_library(
         "riscv_cheriot_rvv_fp_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_rvv_fp_bin_fmt",
@@ -763,6 +766,7 @@ cc_library(
         "test_rig_packets.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_state",
         ":riscv_cheriot_bin_fmt",
         ":riscv_cheriot_decoder",
