@@ -242,6 +242,12 @@ class CheriotState : public generic::ArchState {
     AddRegister(new_name, ptr->second);
     return absl::OkStatus();
   }
+  // Moves PCC to a jump target. A target PCC cannot represent clears its tag,
+  // but the fetch there is still a bounds violation, as in CHERIoT-Sail.
+  void SetPccAddressForJump(uint64_t target);
+  // PCC's instruction fetch checks, in CHERIoT-Sail's order. Raises the
+  // exception and returns false if the fetch at pc faults.
+  bool CheckPccFetch(const Instruction* inst, uint64_t pc, int size);
   // This is called by instruction semantic functions to register a CHERIoT
   // specific exception.
   void HandleCheriRegException(const Instruction* inst, uint64_t epc,
@@ -448,6 +454,9 @@ class CheriotState : public generic::ArchState {
   CheriotRegister* pcc_ = nullptr;
   CheriotRegister* cgp_ = nullptr;
   bool branch_ = false;
+  // The last jump cleared PCC's tag by moving it to pcc_jump_target_.
+  bool pcc_jump_untagged_ = false;
+  uint64_t pcc_jump_target_ = 0;
   int vector_register_width_ = 0;
   uint64_t max_physical_address_;
   uint64_t min_physical_address_ = 0;

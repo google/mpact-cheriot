@@ -38,8 +38,6 @@
 namespace mpact::sim::cheriot {
 
 using EC = ::mpact::sim::riscv::ExceptionCode;
-using PB = ::mpact::sim::cheriot::CheriotRegister::PermissionBits;
-using CheriotEC = ::mpact::sim::cheriot::ExceptionCode;
 using ::mpact::sim::riscv::RiscVCounterCsr;
 using ::mpact::sim::riscv::RiscVCounterCsrHigh;
 using ::mpact::sim::util::TaggedFlatDemandMemory;
@@ -195,17 +193,10 @@ absl::Status CheriotTestRig::ExecuteV1(
   ep.rvfi_rs2_data = GetRegister(ep.rvfi_rs2_addr);
   uint64_t next_pc = pc + inst->size();
   // Execute the instruction.
-  if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(
-        inst, inst->address(), CheriotEC::kCapExPermitExecuteViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->IsInBounds(pc, state_->has_compact() ? sizeof(uint16_t)
-                                                         : sizeof(uint32_t))) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExBoundsViolation, pcc_);
-    inst_word = 0;
-  } else {
+  if (state_->CheckPccFetch(inst, pc, inst->size())) {
     inst->Execute(nullptr);
+  } else {
+    inst_word = 0;
   }
   // Check for trap.
   if (trap_set_) {
@@ -291,21 +282,10 @@ absl::Status CheriotTestRig::ExecuteV2(
   ep_ext_integer.rvfi_rs2_rdata = GetRegister(ep_ext_integer.rvfi_rs2_addr);
   uint64_t next_pc = pc + inst->size();
   // Execute the instruction.
-  if (!pcc_->tag()) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExTagViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(
-        inst, inst->address(), CheriotEC::kCapExPermitExecuteViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->IsInBounds(pc, state_->has_compact() ? sizeof(uint16_t)
-                                                         : sizeof(uint32_t))) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExBoundsViolation, pcc_);
-    inst_word = 0;
-  } else {
+  if (state_->CheckPccFetch(inst, pc, inst->size())) {
     inst->Execute(nullptr);
+  } else {
+    inst_word = 0;
   }
 
   // Check for trap.

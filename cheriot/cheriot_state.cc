@@ -372,6 +372,34 @@ void CheriotState::Reset() {
   csr_set_->GetCsr("minstreth").value()->Set(0UL);
   csr_set_->GetCsr("mcause").value()->Set(0UL);
   csr_set_->GetCsr("misa").value()->Set(CsrInfo<uint32_t>::kMisaInitialValue);
+  pcc_jump_untagged_ = false;
+}
+
+void CheriotState::SetPccAddressForJump(uint64_t target) {
+  bool tagged = pcc_->tag();
+  pcc_->set_address(target);
+  pcc_jump_untagged_ = tagged && !pcc_->tag();
+  pcc_jump_target_ = pcc_->address();
+}
+
+bool CheriotState::CheckPccFetch(const Instruction* inst, uint64_t pc,
+                                 int size) {
+  bool jumped_out = pcc_jump_untagged_ && (pc == pcc_jump_target_);
+  pcc_jump_untagged_ = false;
+  ExceptionCode code;
+  if (!pcc_->tag() && !jumped_out) {
+    code = ExceptionCode::kCapExTagViolation;
+  } else if (!pcc_->HasPermission(PB::kPermitExecute)) {
+    code = ExceptionCode::kCapExPermitExecuteViolation;
+  } else if (jumped_out || !pcc_->IsInBounds(pc, size)) {
+    // A fetch bounds violation clears PCC's tag, and so MEPCC's.
+    pcc_->set_tag(false);
+    code = ExceptionCode::kCapExBoundsViolation;
+  } else {
+    return true;
+  }
+  HandleCheriRegException(inst, pc, code, pcc_);
+  return false;
 }
 
 void CheriotState::HandleCheriRegException(const Instruction* instruction,
@@ -625,6 +653,7 @@ void CheriotState::Cease(const Instruction* inst) {
 void CheriotState::Trap(bool is_interrupt, uint64_t trap_value,
                         uint64_t exception_code, uint64_t epc,
                         const Instruction* inst) {
+  pcc_jump_untagged_ = false;
   // LOG(INFO) << "Trap: " << std::hex << is_interrupt << " " << trap_value
   //  << " " << exception_code << " " << epc;  // Call the handler.
   if (on_trap_ != nullptr) {
