@@ -131,7 +131,7 @@ void CheriotCGetLen(const Instruction* instruction) {
   auto* cs1 = GetCapSource(instruction, 0);
   auto [base, top] = cs1->ComputeBounds();
   uint64_t length = top - base;
-  if (length == 0x1'0000'0000ULL) length = 0xffff'ffff;
+  if (length > 0xffff'ffffULL) length = 0xffff'ffff;
   WriteCapIntResult<uint32_t>(instruction, 0, length);
 }
 
@@ -148,7 +148,7 @@ void CheriotCGetTag(const Instruction* instruction) {
 void CheriotCGetTop(const Instruction* instruction) {
   auto* cs1 = GetCapSource(instruction, 0);
   auto [unused, top] = cs1->ComputeBounds();
-  if (top == 0x1'0000'0000ULL) {
+  if (top > 0xffff'ffffULL) {
     top = 0xffff'ffff;
   }
   WriteCapIntResult<uint32_t>(instruction, 0, top);
