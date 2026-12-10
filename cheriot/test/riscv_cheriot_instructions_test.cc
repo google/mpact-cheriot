@@ -1866,4 +1866,22 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
 }
 
+// CSetEqualExact compares the address. ISA, CSetEqualExact: rd is 1 "if the tag
+// fields and in-memory representations of capability registers cs1 and cs2 are
+// identical"; the in-memory representation is all 64 bits, address included.
+// Before: only the tag and the 32 metadata bits were compared. Expected: two
+// memory roots that differ only in the address compare 0.
+TEST_F(RiscVCheriotInstructionsTest, CSetEqualExactComparesAddress) {
+  inst()->set_semantic_function(&CheriotCSetEqualExact);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  c2_reg()->ResetMemoryRoot();
+  c2_reg()->set_address(kMemAddress);
+  inst()->Execute(nullptr);
+  EXPECT_EQ(c3_reg()->address(), 0);
+  c1_reg()->set_address(kMemAddress);
+  inst()->Execute(nullptr);
+  EXPECT_EQ(c3_reg()->address(), 1);
+}
+
 }  // namespace
