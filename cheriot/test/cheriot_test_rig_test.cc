@@ -774,4 +774,61 @@ TEST_F(CheriotTestRigTest, BranchV2) {
   EXPECT_EQ(ep_v2_packet.available_fields & kMemoryAccess, 0);
 }
 
+// PCC fetch checks, through both trace versions. A jump outside PCC's
+// representable range is followed by a bounds violation on the fetch, and
+// MEPCC's tag is cleared (CHERIoT-Sail ext_fetch_check_pc and
+// ext_handle_fetch_check_error).
+class CheriotTestRigFetchTest : public CheriotTestRigTest,
+                                public ::testing::WithParamInterface<int> {
+ protected:
+  struct Retired {
+    uint64_t trap;
+    uint64_t rd_wdata;
+  };
+
+  // Executes one instruction and returns its trap flag and rd write data.
+  Retired Run(uint32_t insn) {
+    InstructionPacket i_packet = {insn, time_++, kInstruction, '\0'};
+    CHECK_OK(test_rig_.Execute(i_packet, write_fd_));
+    if (GetParam() == 1) {
+      ExecutionPacket ep;
+      CHECK_EQ(read(read_fd_, &ep, sizeof(ep)), sizeof(ep));
+      return {ep.rvfi_trap, ep.rvfi_rd_wdata};
+    }
+    ExecutionPacketV2 ep;
+    CHECK_EQ(read(read_fd_, &ep, sizeof(ep)), sizeof(ep));
+    Retired retired = {ep.basic_data.rvfi_trap, 0};
+    if (ep.available_fields & kIntegerData) {
+      ExecutionPacketExtInteger ext;
+      CHECK_EQ(read(read_fd_, &ext, sizeof(ext)), sizeof(ext));
+      retired.rd_wdata = ext.rvfi_rd_wdata;
+    }
+    if (ep.available_fields & kMemoryAccess) {
+      ExecutionPacketExtMemAccess ext;
+      CHECK_EQ(read(read_fd_, &ext, sizeof(ext)), sizeof(ext));
+    }
+    return retired;
+  }
+
+  uint16_t time_ = 0;
+};
+
+// Program: PCC narrowed to [0x80000000, 0x80000010), then j +0x800.
+// Before (upstream): trace version 2 reported a tag violation (mtval 0x402).
+// Expected: the fetch at the target traps, mtval 0x401, MEPCC untagged.
+TEST_P(CheriotTestRigFetchTest, JumpOutsideRepresentableRange) {
+  CHECK_OK(test_rig_.SetVersion(GetParam()));
+  EXPECT_EQ(Run(0x0000'0117).trap, 0);  // auipcc c2, 0
+  EXPECT_EQ(Run(0x0101'215b).trap, 0);  // csetboundsimm c2, c2, 16
+  EXPECT_EQ(Run(0x0001'0067).trap, 0);  // cjr c2
+  EXPECT_EQ(Run(0x0010'006f).trap, 0);  // j +0x800
+  EXPECT_EQ(Run(0x0000'0013).trap, 1);  // fetched at 0x80000800
+  EXPECT_EQ(Run(0x3430'22f3).rd_wdata, 0x401);  // csrr x5, mtval
+  EXPECT_EQ(Run(0x03f0'035b).trap, 0);           // cspecialr c6, mepcc
+  EXPECT_EQ(Run(0xfe43'03db).rd_wdata, 0);       // cgettag x7, c6
+}
+
+INSTANTIATE_TEST_SUITE_P(TraceVersions, CheriotTestRigFetchTest,
+                         ::testing::Values(1, 2));
+
 }  // namespace

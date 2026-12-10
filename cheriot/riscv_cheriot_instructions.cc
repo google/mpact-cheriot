@@ -207,7 +207,7 @@ void CheriotCJal(const Instruction* instruction) {
                        : CapReg::kInterruptDisablingBackwardSentry);
   }
   // Update pcc.
-  pcc->set_address(new_pc);
+  state->SetPccAddressForJump(new_pc);
   state->set_branch(true);
 }
 
@@ -226,7 +226,7 @@ void CheriotCJalCra(const Instruction* instruction) {
                  interrupt_enable ? CapReg::kInterruptEnablingBackwardSentry
                                   : CapReg::kInterruptDisablingBackwardSentry);
   // Update pcc.
-  pcc->set_address(new_pc);
+  state->SetPccAddressForJump(new_pc);
   state->set_branch(true);
 }
 
@@ -237,7 +237,7 @@ void CheriotCJ(const Instruction* instruction) {
   auto* pcc = state->pcc();
   if (!CheriotCJChecks(instruction, new_pc, pcc)) return;
   // Update pcc.
-  pcc->set_address(new_pc);
+  state->SetPccAddressForJump(new_pc);
   state->set_branch(true);
 }
 
@@ -322,7 +322,7 @@ static inline void CheriotCJalrHelper(const Instruction* instruction,
     }
     (void)pcc->Unseal(*state->sealing_root(), pcc->object_type());
   }
-  pcc->set_address(new_pc);
+  state->SetPccAddressForJump(new_pc);
   state->set_branch(true);
   if (has_dest) {
     auto* cd = GetCapDest(instruction, 0);

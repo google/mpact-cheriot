@@ -66,7 +66,6 @@ using ::mpact::sim::generic::ActionPointManagerBase;
 using ::mpact::sim::generic::BreakpointManager;
 using ::mpact::sim::riscv::RiscVActionPointMemoryInterface;
 using ::mpact::sim::util::Cache;
-using EC = ::mpact::sim::cheriot::ExceptionCode;
 using PB = ::mpact::sim::cheriot::CheriotRegister::PermissionBits;
 
 CheriotTop::CheriotTop(std::string name, CheriotState* state,
@@ -212,22 +211,8 @@ void CheriotTop::ConfigureCache(Cache*& cache, Config<std::string>& config) {
 }
 
 bool CheriotTop::ExecuteInstruction(Instruction* inst) {
-  // Check that pcc has tag set.
-  if (!pcc_->tag()) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExTagViolation, pcc_);
-    return true;
-  }
-  // Check that pcc has execute permission.
-  if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExPermitExecuteViolation, pcc_);
-    return true;
-  }
-  // Check that pcc is within bounds.
-  if (!pcc_->IsInBounds(inst->address(), inst->size())) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExBoundsViolation, pcc_);
+  // Check PCC's tag, execute permission and bounds.
+  if (!state_->CheckPccFetch(inst, inst->address(), inst->size())) {
     return true;
   }
   // Execute the instruction.
