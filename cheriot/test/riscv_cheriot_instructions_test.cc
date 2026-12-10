@@ -1850,20 +1850,48 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_NE(c3_reg()->permissions(), c1_reg()->permissions());
   EXPECT_EQ(c3_reg()->permissions() | PB::kPermitGlobal,
             c1_reg()->permissions());
-  // Set the wrong unsealing value.
+  // An authority whose bounds do not contain the object type (CHERIoT-Sail: the
+  // type must lie within cs2's bounds; the address of cs2 is not used).
   c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(11);
+  EXPECT_TRUE(c2_reg()->SetBounds(11, 2));
   inst()->Execute(nullptr);
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
   // If c2 is sealed it fails.
+  c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(kDataSeal10);
   EXPECT_TRUE(c2_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
   inst()->Execute(nullptr);
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
+}
+
+// CUnseal authority. ISA, CUnseal: "If cs2 is unable to authorize the unsealing
+// (because cs1.otype is not within the bounds of cs2), the tag field of cd is
+// cleared."; CHERIoT-Sail checks inCapBounds(cs2, cs1.otype, 1) and does not
+// use cs2's address. Before: the address of cs2 had to equal the object type
+// and lie within cs2's bounds. Expected: the sealing root at address 11 unseals
+// type 10 (in bounds); an authority with bounds [11, 13) at address 10 does not
+// (10 is outside its bounds).
+TEST_F(RiscVCheriotInstructionsTest, CUnsealChecksTypeInBounds) {
+  inst()->set_semantic_function(&CheriotCUnseal);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c1_reg()->ResetMemoryRoot();
+  CHECK_OK(c1_reg()->Seal(*state()->sealing_root(), kDataSeal10));
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(11);
+  inst()->Execute(nullptr);
+  EXPECT_TRUE(c3_reg()->tag());
+  EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(11);
+  EXPECT_TRUE(c2_reg()->SetBounds(11, 2));
+  c2_reg()->set_address(kDataSeal10);
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
 }
 
 }  // namespace
