@@ -1866,4 +1866,32 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
 }
 
+// CAndPerm on a sealed capability. ISA, CAndPerm: "If cs1 was sealed and rs2
+// codes for clearing anything other than Permit_Global, then cd.tag is
+// cleared." CHERIoT-Sail keeps the tag when the mask is all ones or all ones
+// except Permit_Global, and clears it otherwise. Before: every sealed source
+// gave an untagged result, so a sealed capability could not drop Permit_Global.
+// Expected: both masks keep the tag and the object type; any other cleared
+// permission clears the tag.
+TEST_F(RiscVCheriotInstructionsTest, CAndPermSealedOnlyGlobalCleared) {
+  inst()->set_semantic_function(&CheriotCAndPerm);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  for (uint32_t mask :
+       {static_cast<uint32_t>(PB::kPermitMask),
+        static_cast<uint32_t>(PB::kPermitMask & ~PB::kPermitGlobal)}) {
+    c1_reg()->ResetMemoryRoot();
+    CHECK_OK(c1_reg()->Seal(*state()->sealing_root(), kDataSeal10));
+    c2_reg()->set_address(mask);
+    inst()->Execute(nullptr);
+    EXPECT_TRUE(c3_reg()->tag()) << absl::StrFormat("mask %03x", mask);
+    EXPECT_EQ(c3_reg()->object_type(), kDataSeal10);
+    EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions() & mask);
+  }
+  // Clearing Permit_Store as well clears the tag.
+  c2_reg()->set_address(PB::kPermitMask &
+                        ~(PB::kPermitGlobal | PB::kPermitStore));
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+}
+
 }  // namespace
