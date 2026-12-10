@@ -515,11 +515,7 @@ bool CheriotRegister::IsMemoryEqual(const CheriotRegister& other) const {
 
 void CheriotRegister::SetAddress(uint32_t address) {
   if (!tag()) {
-    data_buffer()->Set<uint32_t>(0, address);
-    uint64_t mask = ~((1ULL << (exponent_ + 9)) - 1);
-    auto len = length();
-    set_base(address & mask);
-    set_top(static_cast<uint64_t>(base()) + len);
+    Expand(address, Compress(), /*tag=*/false);
     return;
   }
   set_address(address);
