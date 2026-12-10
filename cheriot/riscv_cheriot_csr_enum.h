@@ -56,7 +56,7 @@ enum class RiscVCheriotCsrEnum {
 
   kCycleH = 0xc80,
   kTimeH = 0xc81,
-  kInstretH = 0x82,
+  kInstretH = 0xc82,
 
   // Ignoring high bits of perf monitoring counters for now.
 
