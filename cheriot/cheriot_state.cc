@@ -139,6 +139,26 @@ T* CreateCsr(CheriotState* state, std::vector<RiscVCsrInterface*>& csr_vec,
   return csr;
 }
 
+// The low half of an RV32 counter (minstret, mcycle). Writing it leaves the
+// high half unchanged (privileged ISA, machine counters); RiscVCounterCsr alone
+// let a low write carry into minstreth.
+template <typename S>
+class CounterLowCsr : public RiscVCounterCsr<uint32_t, S> {
+ public:
+  using RiscVCounterCsr<uint32_t, S>::RiscVCounterCsr;
+  void set_high(RiscVCsrInterface* high) { high_ = high; }
+  void Set(uint32_t value) override {
+    if (high_ == nullptr) return RiscVCounterCsr<uint32_t, S>::Set(value);
+    const uint32_t high = high_->GetUint32();
+    RiscVCounterCsr<uint32_t, S>::Set(value);
+    high_->Set(high);
+  }
+  void Set(uint64_t value) override { Set(static_cast<uint32_t>(value)); }
+
+ private:
+  RiscVCsrInterface* high_ = nullptr;
+};
+
 // Templated helper function that is used to create the set of CSRs needed
 // for simulation.
 template <typename T>
@@ -194,21 +214,23 @@ void CreateCsrs(CheriotState* state, std::vector<RiscVCsrInterface*>& csr_vec) {
   CHECK_NE(mtval, nullptr);
 
   // minstret/minstreth
-  auto* minstret = CreateCsr<RiscVCounterCsr<T, CheriotState>>(
+  auto* minstret = CreateCsr<CounterLowCsr<CheriotState>>(
       state, csr_vec, "minstret", RiscVCsrEnum::kMInstret, state);
   CHECK_NE(minstret, nullptr);
   auto minstreth = CreateCsr<RiscVCounterCsrHigh<CheriotState>>(
       state, csr_vec, "minstreth", RiscVCsrEnum::kMInstretH, state,
       reinterpret_cast<RiscVCounterCsr<uint32_t, CheriotState>*>(minstret));
   CHECK_NE(minstreth, nullptr);
+  minstret->set_high(minstreth);
   // mcycle/mcycleh
-  auto* mcycle = CreateCsr<RiscVCounterCsr<T, CheriotState>>(
+  auto* mcycle = CreateCsr<CounterLowCsr<CheriotState>>(
       state, csr_vec, "mcycle", RiscVCsrEnum::kMCycle, state);
   CHECK_NE(mcycle, nullptr);
   auto* mcycleh = CreateCsr<RiscVCounterCsrHigh<CheriotState>>(
       state, csr_vec, "mcycleh", RiscVCsrEnum::kMCycleH, state,
       reinterpret_cast<RiscVCounterCsr<uint32_t, CheriotState>*>(mcycle));
   CHECK_NE(mcycleh, nullptr);
+  mcycle->set_high(mcycleh);
 
   // Stack high water mark CSRs. Mshwm gets updated automatically during
   // execution. mshwm
