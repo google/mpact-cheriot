@@ -183,6 +183,14 @@ void AddCheriotSourceGetters(SourceOpGetterMap& getter_map,
     return new ImmediateOperand<uint32_t>(
         Extractors::Inst16Format::ExtractClImmD(common->inst_word()));
   });
+  Insert(getter_map, *Enum::kIClbUimm2, [common]() {
+    return new ImmediateOperand<uint32_t>(
+        Extractors::Inst16Format::ExtractClbUimm(common->inst_word()));
+  });
+  Insert(getter_map, *Enum::kIClhUimm2, [common]() {
+    return new ImmediateOperand<uint32_t>(
+        Extractors::Inst16Format::ExtractClhUimm(common->inst_word()));
+  });
   Insert(getter_map, *Enum::kICshUimm6, [common]() {
     return new ImmediateOperand<uint32_t>(
         Extractors::CSH::ExtractUimm6(common->inst_word()));

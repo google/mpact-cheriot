@@ -49,6 +49,12 @@ void RiscVISltu(const Instruction* instruction);
 void RiscVIAnd(const Instruction* instruction);
 void RiscVIOr(const Instruction* instruction);
 void RiscVIXor(const Instruction* instruction);
+// Zcb unary operations (c.zext.b, c.sext.b, c.zext.h, c.sext.h, c.not).
+void ZcbZextB(const Instruction* instruction);
+void ZcbSextB(const Instruction* instruction);
+void ZcbZextH(const Instruction* instruction);
+void ZcbSextH(const Instruction* instruction);
+void ZcbNot(const Instruction* instruction);
 void RiscVISll(const Instruction* instruction);
 void RiscVISrl(const Instruction* instruction);
 void RiscVISra(const Instruction* instruction);
