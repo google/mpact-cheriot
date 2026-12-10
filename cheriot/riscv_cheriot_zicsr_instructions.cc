@@ -130,6 +130,8 @@ static inline void RVZiCsrrw(Instruction* instruction) {
                                absl::Hex(instruction->address()),
                                " failed to read CSR 0x", absl::Hex(csr_index),
                                ": ", result.status().message());
+    state->Trap(false, 0, *RV_EC::kIllegalInstruction, instruction->address(),
+                instruction);
     return;
   }
   // Get the new value.
@@ -158,6 +160,8 @@ static inline void RVZiCsrrs(Instruction* instruction) {
                                absl::Hex(instruction->address()),
                                " failed to read CSR 0x", absl::Hex(csr_index),
                                ": ", result.status().message());
+    state->Trap(false, 0, *RV_EC::kIllegalInstruction, instruction->address(),
+                instruction);
     return;
   }
   // Get the new value.
@@ -186,6 +190,8 @@ static inline void RVZiCsrrc(Instruction* instruction) {
                                absl::Hex(instruction->address()),
                                " failed to read CSR 0x", absl::Hex(csr_index),
                                ": ", result.status().message());
+    state->Trap(false, 0, *RV_EC::kIllegalInstruction, instruction->address(),
+                instruction);
     return;
   }
   // Get the new value.
@@ -213,6 +219,8 @@ static inline void RVZiCsrrwNr(Instruction* instruction) {
                                absl::Hex(instruction->address()),
                                " failed to write CSR 0x", absl::Hex(csr_index),
                                ": ", result.status().message());
+    state->Trap(false, 0, *RV_EC::kIllegalInstruction, instruction->address(),
+                instruction);
     return;
   }
   auto* csr = result.value();
@@ -236,6 +244,8 @@ static inline void RVZiCsrrNw(Instruction* instruction) {
                                absl::Hex(instruction->address()),
                                " failed to read CSR 0x", absl::Hex(csr_index),
                                ": ", result.status().message());
+    state->Trap(false, 0, *RV_EC::kIllegalInstruction, instruction->address(),
+                instruction);
     return;
   }
   // Get the CSR object.
