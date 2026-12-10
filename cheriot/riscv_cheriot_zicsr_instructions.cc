@@ -89,6 +89,14 @@ bool CheckCsrPermission(int csr_index, Instruction* instruction,
                 instruction->address(), instruction);
     return false;
   }
+  // As CHERIoT-Sail: a CSR that does not exist, or a write to a read-only CSR,
+  // is an illegal instruction before the ASR check, on every path.
+  if (!state->csr_set()->GetCsr(csr_index).ok() ||
+      (is_write && ((csr_index >> 10) & 0x3) == 0x3)) {
+    state->Trap(/*is_interrupt*/ false, 0, *RV_EC::kIllegalInstruction,
+                instruction->address(), instruction);
+    return false;
+  }
   // Accesses to fflags, frm, and fcsr are all ok.
   if ((csr_index >= *RiscVCheriotCsrEnum::kFFlags) &&
       (csr_index <= *RiscVCheriotCsrEnum::kFCsr)) {
