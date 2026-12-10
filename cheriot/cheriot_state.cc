@@ -72,9 +72,11 @@ struct CsrInfo<uint32_t> {
   static constexpr T kMhartidRMask = std::numeric_limits<T>::max();
   static constexpr T kMhartidWMask = 0;
   static constexpr T kMstatusInitialValue = 0x1800;
+  // The base is E, the default register profile; set_rv32e() changes it.
+  static constexpr T kMisaBaseE = 1 << 4;
   static constexpr T kMisaInitialValue =
       (*RiscVXlen::RV32 << 30) | *IsaExtension::kIntegerMulDiv |
-      *IsaExtension::kRVIBaseIsa | *IsaExtension::kGExtension |
+      kMisaBaseE | *IsaExtension::kGExtension |
       *IsaExtension::kSinglePrecisionFp | *IsaExtension::kDoublePrecisionFp |
       *IsaExtension::kCompressed | *IsaExtension::kAtomic |
       *IsaExtension::kSupervisorMode;
@@ -372,6 +374,17 @@ void CheriotState::Reset() {
   csr_set_->GetCsr("minstreth").value()->Set(0UL);
   csr_set_->GetCsr("mcause").value()->Set(0UL);
   csr_set_->GetCsr("misa").value()->Set(CsrInfo<uint32_t>::kMisaInitialValue);
+  set_rv32e(rv32e_);
+}
+
+void CheriotState::set_rv32e(bool value) {
+  bool changed = value != rv32e_;
+  rv32e_ = value;
+  constexpr uint32_t kBaseE = CsrInfo<uint32_t>::kMisaBaseE;
+  constexpr uint32_t kBaseI = *IsaExtension::kRVIBaseIsa;
+  uint32_t misa = static_cast<uint32_t>(misa_->AsUint64());
+  misa_->Set((misa & ~(kBaseE | kBaseI)) | (value ? kBaseE : kBaseI));
+  if (changed && on_rv32e_change_) on_rv32e_change_();
 }
 
 void CheriotState::HandleCheriRegException(const Instruction* instruction,
