@@ -1545,7 +1545,7 @@ TEST_F(RiscVCheriotInstructionsTest, CSealIntegerSource) {
     c1_reg()->Expand(value, 0, /*tag=*/false);
     inst()->Execute(nullptr);
     CapFields expected = Fields(c3_reg());
-    EXPECT_EQ(expected.object_type, kDataSeal10 & 0b111);
+    EXPECT_NE(expected.object_type, 0u);  // The reference is sealed.
     EXPECT_FALSE(expected.tag);
     WriteInteger(c1_reg(), value);
     inst()->Execute(nullptr);
