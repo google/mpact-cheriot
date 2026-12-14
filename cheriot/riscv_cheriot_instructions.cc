@@ -534,6 +534,8 @@ void CheriotCSeal(const Instruction* instruction) {
                    permitted_otype && cs2->IsUnsealed();
   auto cs2_address = cs2->address();
   cd->CopyFrom(*cs1);
+  // A null register reads its object type as 0: expand it first, as Seal does.
+  if (cd->is_null()) cd->Expand(cd->address(), 0, /*tag=*/false);
   cd->set_object_type(
       cs2_address &
       ((1 << (CapReg::kObjectType[0] - CapReg::kObjectType[1] + 1))) - 1);

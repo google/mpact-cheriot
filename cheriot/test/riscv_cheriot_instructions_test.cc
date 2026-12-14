@@ -1506,6 +1506,125 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   EXPECT_FALSE(c3_reg()->tag());
 }
 
+// An integer write leaves a register null (WriteCapIntResult). Architecturally
+// it holds the value with all-zero metadata, as CSetHigh with rs2 = 0 makes it.
+// Every instruction that copies cs1 and then changes cd must give the same
+// result for both forms of cs1.
+struct CapFields {
+  bool tag;
+  uint32_t address;
+  uint32_t base;
+  uint64_t top;
+  uint32_t permissions;
+  uint32_t object_type;
+  uint32_t compressed;
+  bool operator==(const CapFields& o) const {
+    return tag == o.tag && address == o.address && base == o.base &&
+           top == o.top && permissions == o.permissions &&
+           object_type == o.object_type && compressed == o.compressed;
+  }
+};
+
+static CapFields Fields(const CheriotRegister* reg) {
+  return {reg->tag(),         reg->address(),     reg->base(), reg->top(),
+          reg->permissions(), reg->object_type(), reg->Compress()};
+}
+
+static void WriteInteger(CheriotRegister* reg, uint32_t value) {
+  reg->data_buffer()->Set<uint32_t>(0, value);
+  reg->Invalidate();
+  reg->set_is_null();
+}
+
+TEST_F(RiscVCheriotInstructionsTest, CSealIntegerSource) {
+  inst()->set_semantic_function(&CheriotCSeal);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(kDataSeal10);
+  for (uint32_t value : {0x0u, 0x1234u, 0x8000'0001u}) {
+    c1_reg()->Expand(value, 0, /*tag=*/false);
+    inst()->Execute(nullptr);
+    CapFields expected = Fields(c3_reg());
+    EXPECT_EQ(expected.object_type, kDataSeal10 & 0b111);
+    EXPECT_FALSE(expected.tag);
+    WriteInteger(c1_reg(), value);
+    inst()->Execute(nullptr);
+    EXPECT_TRUE(Fields(c3_reg()) == expected) << absl::StrFormat(
+        "value %08x: object type %u, expected %u; compressed %08x, expected "
+        "%08x",
+        value, c3_reg()->object_type(), expected.object_type,
+        c3_reg()->Compress(), expected.compressed);
+  }
+}
+
+// The same check with cd == cs1 (CopyFrom returns early on a self-copy).
+TEST_F(RiscVCheriotInstructionsTest, CSealIntegerSourceInPlace) {
+  inst()->set_semantic_function(&CheriotCSeal);
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC1});
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(kDataSeal10);
+  c1_reg()->Expand(0x1234, 0, /*tag=*/false);
+  inst()->Execute(nullptr);
+  CapFields expected = Fields(c1_reg());
+  WriteInteger(c1_reg(), 0x1234);
+  inst()->Execute(nullptr);
+  EXPECT_TRUE(Fields(c1_reg()) == expected)
+      << "object type " << c1_reg()->object_type() << ", expected "
+      << expected.object_type;
+}
+
+// The other instructions that copy cs1 and then change cd: each with an
+// integer-written cs1 against the same value with zero metadata.
+TEST_F(RiscVCheriotInstructionsTest, IntegerSourceLikeZeroMetadata) {
+  struct Case {
+    const char* name;
+    void (*semantic)(const Instruction*);
+    uint32_t rs2;  // c2's address: increment, address, length or mask
+    bool seal_root;
+  };
+  const Case cases[] = {
+      {"CAndPerm", &CheriotCAndPerm, 0xffff'ffff, false},
+      {"CAndPerm none", &CheriotCAndPerm, 0, false},
+      {"CClearTag", &CheriotCClearTag, 0, false},
+      {"CIncAddr", &CheriotCIncAddr, 0x10, false},
+      {"CIncAddr far", &CheriotCIncAddr, 0x1'0000, false},
+      {"CMove", &CheriotCMove, 0, false},
+      {"CSetAddr", &CheriotCSetAddr, 0x5678, false},
+      {"CSetBounds", &CheriotCSetBounds, 0x40, false},
+      {"CSetBoundsExact", &CheriotCSetBoundsExact, 0x40, false},
+      {"CSetBoundsRoundDown", &CheriotCSetBoundsRoundDown, 0x40, false},
+      {"CSeal", &CheriotCSeal, kDataSeal10, true},
+      {"CUnseal", &CheriotCUnseal, kDataSeal10, true},
+  };
+  AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
+  for (const Case& c : cases) {
+    inst()->set_semantic_function(c.semantic);
+    for (uint32_t value : {0x0u, 0x1234u, 0x8000'01ffu}) {
+      if (c.seal_root) {
+        c2_reg()->ResetSealingRoot();
+      } else {
+        c2_reg()->ResetNull();
+      }
+      c2_reg()->set_address(c.rs2);
+      c1_reg()->Expand(value, 0, /*tag=*/false);
+      inst()->Execute(nullptr);
+      CapFields expected = Fields(c3_reg());
+      WriteInteger(c1_reg(), value);
+      inst()->Execute(nullptr);
+      CapFields actual = Fields(c3_reg());
+      EXPECT_TRUE(actual == expected) << absl::StrFormat(
+          "%s, value %08x: tag %d/%d address %08x/%08x base %08x/%08x top "
+          "%09x/%09x perms %08x/%08x otype %u/%u compressed %08x/%08x "
+          "(integer source/zero metadata)",
+          c.name, value, actual.tag, expected.tag, actual.address,
+          expected.address, actual.base, expected.base, actual.top,
+          expected.top, actual.permissions, expected.permissions,
+          actual.object_type, expected.object_type, actual.compressed,
+          expected.compressed);
+    }
+  }
+}
+
 TEST_F(RiscVCheriotInstructionsTest, CSetAddr) {
   inst()->set_semantic_function(&CheriotCSetAddr);
   AppendCapabilityOperands(inst(), {kC1, kC2}, {kC3});
