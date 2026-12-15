@@ -485,19 +485,19 @@ bool CheriotRegister::IsBackwardSentry() const {
 }
 
 void CheriotRegister::CopyFrom(const CheriotRegister& other) {
+  // A copy is exact: the fields are copied, not set through the setters (which
+  // mark the bounds dirty), so the encoding is never recomputed.
+  if (&other == this) return;
   data_buffer()->CopyFrom(other.data_buffer());
-  if (other.is_null_) {
-    Expand(address(), 0, /*tag=*/false);
-    return;
-  }
-  is_null_ = false;
-  set_tag(other.tag());
-  set_top(other.top());
-  set_base(other.base());
-  set_permissions(other.permissions());
-  set_object_type(other.object_type());
-  set_reserved(other.reserved());
-  exponent_ = other.exponent();
+  is_null_ = other.is_null_;
+  tag_ = other.tag_;
+  top_ = other.top_;
+  base_ = other.base_;
+  permissions_ = other.permissions_;
+  permissions_format_ = other.permissions_format_;
+  object_type_ = other.object_type_;
+  reserved_ = other.reserved_;
+  exponent_ = other.exponent_;
   is_dirty_ = other.is_dirty_;
   raw_ = other.raw_;
 }
