@@ -464,12 +464,10 @@ instruction group RiscVCheriotInst16[16] : Inst16Format {
   caddi16sp : CI : func3 == 0b011, ci_imm10 != 0, rd == 2, op == 0b01;
   clui      : CI : func3 == 0b011, rd != 0, rd != 2, imm18 != 0, op == 0b01;
   !chint     : CI : func3 == 0b011, rd == 0, imm18 != 0, op == 0b01;
-  // TODO(torerik): The following two instructions should have imm1 == 0  and 
-  // imm5 != 0 instead of imm6 != 0 in the constraints, but that has been 
-  // temporarily removed so as to make it easier to verify in TestRIG 
-  csrli     : CSH : func3 == 0b100, op2 == 0b00, uimm6 != 0, op == 0b01;
+  // RV32C: shamt[5] (imm1) set is reserved; it decodes as illegal.
+  csrli     : CSH : func3 == 0b100, op2 == 0b00, imm1 == 0, imm5 != 0, op == 0b01;
   !chint     : CSH : func3 == 0b100, op2 == 0b00, uimm6 == 0, op == 0b01;
-  csrai     : CSH : func3 == 0b100, op2 == 0b01, uimm6 != 0, op == 0b01;
+  csrai     : CSH : func3 == 0b100, op2 == 0b01, imm1 == 0, imm5 != 0, op == 0b01;
   !chint     : CSH : func3 == 0b100, op2 == 0b01, uimm6 == 0, op == 0b01;
   candi     : CSH : func3 == 0b100, op2 == 0b10, op == 0b01;
   csub      : CA : func6 == 0b100'011, func2 == 0b00, op == 0b01;
