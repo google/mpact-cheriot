@@ -110,6 +110,8 @@ CheriotTop::~CheriotTop() {
   delete dcache_;
   if (inst_db_) inst_db_->DecRef();
   delete rv_bp_manager_;
+  delete rv_ap_manager_;
+  delete rv_ap_memory_if_;
   delete cheriot_decode_cache_;
   delete atomic_memory_;
   delete tagged_watcher_;
@@ -167,12 +169,11 @@ void CheriotTop::Initialize() {
   });
   inst_db_ = db_factory_.Allocate<uint32_t>(1);
 
-  // Make sure the architectural and abi register aliases are added.
+  // CheriotState already owns c0-c31. Add their integer and ABI aliases.
   std::string reg_name;
   std::string xreg_name;
   for (int i = 0; i < 32; i++) {
     reg_name = absl::StrCat(CheriotState::kCregPrefix, i);
-    (void)state_->AddRegister<CheriotRegister>(reg_name);
     (void)state_->AddRegisterAlias<CheriotRegister>(reg_name,
                                                     kCRegisterAliases[i]);
     (void)state_->AddRegisterAlias<CheriotRegister>(reg_name,
