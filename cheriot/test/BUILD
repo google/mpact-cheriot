@@ -41,6 +41,21 @@ cc_test(
 )
 
 cc_test(
+    name = "cheriot_top_test",
+    size = "small",
+    srcs = ["cheriot_top_test.cc"],
+    deps = [
+        "//cheriot:cheriot_state",
+        "//cheriot:cheriot_top",
+        "//cheriot:riscv_cheriot_decoder",
+        "@abseil-cpp//absl/strings",
+        "@com_google_googletest//:gtest_main",
+        "@mpact-sim//mpact/sim/generic:core",
+        "@mpact-sim//mpact/sim/util/memory",
+    ],
+)
+
+cc_test(
     name = "cheriot_state_test",
     size = "small",
     srcs = ["cheriot_state_test.cc"],
@@ -51,6 +66,24 @@ cc_test(
         "@com_google_googletest//:gtest_main",
         "@mpact-riscv//riscv:riscv_state",
         "@mpact-sim//mpact/sim/generic:instruction",
+        "@mpact-sim//mpact/sim/util/memory",
+    ],
+)
+
+cc_test(
+    name = "cheriot_step_test",
+    size = "small",
+    srcs = ["cheriot_step_test.cc"],
+    deps = [
+        "//cheriot:cheriot_state",
+        "//cheriot:cheriot_test_rig_lib",
+        "//cheriot:cheriot_top",
+        "//cheriot:riscv_cheriot_decoder",
+        "@abseil-cpp//absl/log:check",
+        "@abseil-cpp//absl/status",
+        "@abseil-cpp//absl/strings",
+        "@com_google_googletest//:gtest_main",
+        "@mpact-sim//mpact/sim/generic:core",
         "@mpact-sim//mpact/sim/util/memory",
     ],
 )
