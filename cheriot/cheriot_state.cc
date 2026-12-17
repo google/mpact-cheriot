@@ -374,6 +374,29 @@ void CheriotState::Reset() {
   csr_set_->GetCsr("misa").value()->Set(CsrInfo<uint32_t>::kMisaInitialValue);
 }
 
+void CheriotState::SetPc(uint32_t pc) {
+  // Sail advances PC independently of PCC. A validating capability write
+  // here would turn an unrepresentable fetch address into a tag fault.
+  pcc_->data_buffer()->Set<uint32_t>(0, pc);
+}
+
+bool CheriotState::CheckPccFetch(const Instruction* inst) {
+  ExceptionCode code;
+  if (!pcc_->tag()) {
+    code = ExceptionCode::kCapExTagViolation;
+  } else if (!pcc_->HasPermission(PB::kPermitExecute)) {
+    code = ExceptionCode::kCapExPermitExecuteViolation;
+  } else if (!pcc_->IsInBounds(inst->address(), inst->size())) {
+    // A fetch bounds violation clears PCC's tag, and so MEPCC's.
+    pcc_->set_tag(false);
+    code = ExceptionCode::kCapExBoundsViolation;
+  } else {
+    return true;
+  }
+  HandleCheriRegException(inst, inst->address(), code, pcc_);
+  return false;
+}
+
 void CheriotState::HandleCheriRegException(const Instruction* instruction,
                                            uint64_t epc, ExceptionCode code,
                                            const CheriotRegister* reg) {
@@ -790,15 +813,8 @@ bool CheriotState::MustRevoke(uint32_t address) const {
 }
 
 uint64_t RiscVCheri32PcSourceOperand::GetPC() {
-  auto* pcc = state_->pcc();
-  // PCC should always be a valid capability, otherwise an exception would
-  // have been taken. It should also have execute permissions. The only thing
-  // to check for is that the address is within bounds.
-  if (!pcc->IsInBounds(pcc->address(), state_->has_compact() ? 2 : 4)) {
-    state_->HandleCheriRegException(nullptr, pcc->address(),
-                                    ExceptionCode::kCapExBoundsViolation, pcc);
-  }
-  return pcc->address();
+  // Reading the PC after a debugger action point is not an instruction fetch.
+  return state_->pcc()->address();
 }
 
 }  // namespace cheriot

@@ -18,6 +18,7 @@
 #include <unistd.h>
 
 #include <cstdint>
+#include <iomanip>
 
 #include "absl/log/check.h"
 #include "cheriot/test_rig_packets.h"
@@ -773,5 +774,137 @@ TEST_F(CheriotTestRigTest, BranchV2) {
   EXPECT_EQ(ep_v2_packet.available_fields & kIntegerData, 0);
   EXPECT_EQ(ep_v2_packet.available_fields & kMemoryAccess, 0);
 }
+
+// PCC fetch checks, through both trace versions. A jump outside PCC's
+// representable range is followed by a bounds violation on the fetch, and
+// MEPCC's tag is cleared (CHERIoT-Sail ext_fetch_check_pc and
+// ext_handle_fetch_check_error).
+class CheriotTestRigFetchTest : public CheriotTestRigTest,
+                                public ::testing::WithParamInterface<int> {
+ protected:
+  struct Retired {
+    uint64_t trap;
+    uint64_t rd_wdata;
+    uint64_t pc;
+    uint64_t next_pc;
+  };
+
+  // Drain the complete packet before issuing the next instruction.
+  Retired Run(uint32_t insn) {
+    InstructionPacket i_packet = {insn, time_++, kInstruction, '\0'};
+    CHECK_OK(test_rig_.Execute(i_packet, write_fd_));
+    if (GetParam() == 1) {
+      ExecutionPacket ep;
+      CHECK_EQ(read(read_fd_, &ep, sizeof(ep)), sizeof(ep));
+      return {ep.rvfi_trap, ep.rvfi_rd_wdata, ep.rvfi_pc_rdata,
+              ep.rvfi_pc_wdata};
+    }
+    ExecutionPacketV2 ep;
+    CHECK_EQ(read(read_fd_, &ep, sizeof(ep)), sizeof(ep));
+    Retired retired = {ep.basic_data.rvfi_trap, 0, ep.pc_data.rvfi_pc_rdata,
+                       ep.pc_data.rvfi_pc_wdata};
+    if (ep.available_fields & kIntegerData) {
+      ExecutionPacketExtInteger ext;
+      CHECK_EQ(read(read_fd_, &ext, sizeof(ext)), sizeof(ext));
+      retired.rd_wdata = ext.rvfi_rd_wdata;
+    }
+    if (ep.available_fields & kMemoryAccess) {
+      ExecutionPacketExtMemAccess ext;
+      CHECK_EQ(read(read_fd_, &ext, sizeof(ext)), sizeof(ext));
+    }
+    return retired;
+  }
+
+  void SetUp() override {
+    CheriotTestRigTest::SetUp();
+    CHECK_OK(test_rig_.SetVersion(GetParam()));
+  }
+
+  uint64_t Execute(uint32_t insn) {
+    auto result = Run(insn);
+    EXPECT_EQ(result.trap, 0) << std::hex << insn;
+    return result.rd_wdata;
+  }
+
+  void EnterTwoBytePcc() {
+    Execute(0x0000'0117);  // auipcc c2, 0
+    Execute(0x0021'215b);  // csetboundsimm c2, c2, 2
+    Execute(0x0001'0067);  // cjr c2
+  }
+
+  void ExpectBoundsFault(uint32_t insn, uint32_t pc) {
+    auto result = Run(insn);
+    EXPECT_EQ(result.pc, pc);
+    ASSERT_EQ(result.trap, 1);
+    EXPECT_EQ(Execute(0x3420'22f3), 0x1c);   // csrr x5, mcause
+    EXPECT_EQ(Execute(0x3430'22f3), 0x401);  // csrr x5, mtval
+    Execute(0x03f0'035b);                    // cspecialr c6, mepcc
+    EXPECT_EQ(Execute(0xfef3'03db), pc);     // cgetaddr x7, c6
+    EXPECT_EQ(Execute(0xfe43'03db), 0);      // cgettag x7, c6
+  }
+
+  uint16_t time_ = 0;
+};
+
+// Program: PCC narrowed to [0x80000000, 0x80000010), then j +0x800.
+// Before (upstream): trace version 2 reported a tag violation (mtval 0x402).
+// Expected: the fetch at the target traps, mtval 0x401, MEPCC untagged.
+TEST_P(CheriotTestRigFetchTest, JumpOutsideRepresentableRange) {
+  Execute(0x0000'0117);  // auipcc c2, 0
+  Execute(0x0101'215b);  // csetboundsimm c2, c2, 16
+  Execute(0x0001'0067);  // cjr c2
+  Execute(0x0010'006f);  // j +0x800
+  ExpectBoundsFault(0x0000'0013, 0x8000'0800);
+
+  // Returning through that untagged MEPCC must now give a tag violation.
+  Execute(0x3020'0073);  // mret
+  auto retry = Run(0x0000'0013);
+  EXPECT_EQ(retry.pc, 0x8000'0800);
+  ASSERT_EQ(retry.trap, 1);
+  EXPECT_EQ(Execute(0x3430'22f3), 0x402);
+}
+
+TEST_P(CheriotTestRigFetchTest, IllegalHalfwordFitsAtEnd) {
+  EnterTwoBytePcc();
+  ASSERT_EQ(Run(0x2000).trap, 1);
+  EXPECT_EQ(Execute(0x3420'22f3), 2);  // illegal instruction
+  Execute(0x03f0'035b);
+  EXPECT_EQ(Execute(0xfe43'03db), 1);  // MEPCC stays tagged
+}
+
+TEST_P(CheriotTestRigFetchTest, IllegalHalfwordStartsAtTop) {
+  EnterTwoBytePcc();
+  Execute(0x0001);  // c.nop
+  ExpectBoundsFault(0x2000, 0x8000'0002);
+}
+
+TEST_P(CheriotTestRigFetchTest, IllegalWordStraddlesEnd) {
+  EnterTwoBytePcc();
+  ExpectBoundsFault(0x0000'000b, 0x8000'0000);
+}
+
+TEST_P(CheriotTestRigFetchTest, WordStraddlesEnd) {
+  EnterTwoBytePcc();
+  ExpectBoundsFault(0x0000'0013, 0x8000'0000);
+}
+
+TEST_P(CheriotTestRigFetchTest, SequentialFetchWrapsToZero) {
+  // Keep the handler away from zero, the address of the faulting fetch.
+  Execute(0x0000'0117);  // auipcc c2, 0
+  Execute(0x03c1'025b);  // cspecialrw c4, mtcc, c2
+  Execute(0x8000'01b7);  // lui x3, 0x80000
+  Execute(0x2231'015b);  // cincoffset c2, c2, x3
+  Execute(0xff01'115b);  // cincoffset c2, c2, -16
+  Execute(0x0101'215b);  // csetboundsimm c2, c2, 16
+  Execute(0x00c1'0067);  // cjr c2, 12
+  auto last = Run(0x0000'0013);
+  ASSERT_EQ(last.trap, 0);
+  EXPECT_EQ(last.pc, 0xffff'fffc);
+  EXPECT_EQ(last.next_pc, 0);
+  ExpectBoundsFault(0x0000'0013, 0);
+}
+
+INSTANTIATE_TEST_SUITE_P(TraceVersions, CheriotTestRigFetchTest,
+                         ::testing::Values(1, 2));
 
 }  // namespace

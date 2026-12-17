@@ -394,7 +394,7 @@ static inline void RVCheriotBranchConditional(
           ExceptionCode::kCapExPermitExecuteViolation, pcc);
       return;
     }
-    pcc->set_address(target);
+    state->SetPc(target);
     state->set_branch(true);
   }
 }

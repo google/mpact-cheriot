@@ -96,6 +96,7 @@ generic::Instruction* CheriotRVVFPDecoder::DecodeInstruction(uint64_t address) {
   // word that was parsed above.
   auto* instruction =
       cheriot_rvv_fp_isa_->Decode(address, cheriot_rvv_fp_encoding_);
+  instruction->set_size(cheriot_rvv_fp_encoding_->instruction_size());
   return instruction;
 }
 

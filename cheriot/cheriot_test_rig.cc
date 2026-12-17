@@ -38,8 +38,6 @@
 namespace mpact::sim::cheriot {
 
 using EC = ::mpact::sim::riscv::ExceptionCode;
-using PB = ::mpact::sim::cheriot::CheriotRegister::PermissionBits;
-using CheriotEC = ::mpact::sim::cheriot::ExceptionCode;
 using ::mpact::sim::riscv::RiscVCounterCsr;
 using ::mpact::sim::riscv::RiscVCounterCsrHigh;
 using ::mpact::sim::util::TaggedFlatDemandMemory;
@@ -193,19 +191,12 @@ absl::Status CheriotTestRig::ExecuteV1(
   ep.rvfi_rs2_addr = decode_info.rs2;
   ep.rvfi_rs1_data = GetRegister(ep.rvfi_rs1_addr);
   ep.rvfi_rs2_data = GetRegister(ep.rvfi_rs2_addr);
-  uint64_t next_pc = pc + inst->size();
+  uint32_t next_pc = pc + inst->size();
   // Execute the instruction.
-  if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(
-        inst, inst->address(), CheriotEC::kCapExPermitExecuteViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->IsInBounds(pc, state_->has_compact() ? sizeof(uint16_t)
-                                                         : sizeof(uint32_t))) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExBoundsViolation, pcc_);
-    inst_word = 0;
-  } else {
+  if (state_->CheckPccFetch(inst)) {
     inst->Execute(nullptr);
+  } else {
+    inst_word = 0;
   }
   // Check for trap.
   if (trap_set_) {
@@ -249,7 +240,7 @@ absl::Status CheriotTestRig::ExecuteV1(
   ep.rvfi_insn = inst_word;
   ep.rvfi_pc_wdata = next_pc;
   ep.rvfi_order = counter_num_instructions_.GetValue();
-  pcc_->set_address(next_pc);
+  state_->SetPc(next_pc);
   inst->DecRef();
   auto res = write(fd, &ep, sizeof(ep));
   if (res != sizeof(ep)) {
@@ -289,23 +280,12 @@ absl::Status CheriotTestRig::ExecuteV2(
   // Get register source values.
   ep_ext_integer.rvfi_rs1_rdata = GetRegister(ep_ext_integer.rvfi_rs1_addr);
   ep_ext_integer.rvfi_rs2_rdata = GetRegister(ep_ext_integer.rvfi_rs2_addr);
-  uint64_t next_pc = pc + inst->size();
+  uint32_t next_pc = pc + inst->size();
   // Execute the instruction.
-  if (!pcc_->tag()) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExTagViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(
-        inst, inst->address(), CheriotEC::kCapExPermitExecuteViolation, pcc_);
-    inst_word = 0;
-  } else if (!pcc_->IsInBounds(pc, state_->has_compact() ? sizeof(uint16_t)
-                                                         : sizeof(uint32_t))) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    CheriotEC::kCapExBoundsViolation, pcc_);
-    inst_word = 0;
-  } else {
+  if (state_->CheckPccFetch(inst)) {
     inst->Execute(nullptr);
+  } else {
+    inst_word = 0;
   }
 
   // Check for trap.
@@ -359,7 +339,7 @@ absl::Status CheriotTestRig::ExecuteV2(
   ep_metadata.rvfi_valid = 1;
   ep_metadata.rvfi_padding[0] = 0;
   ep_metadata.rvfi_padding[1] = 0;
-  pcc_->set_address(next_pc);
+  state_->SetPc(next_pc);
   inst->DecRef();
   ep_v2.trace_size = sizeof(ep_v2);
   ep_v2.available_fields = 0;
