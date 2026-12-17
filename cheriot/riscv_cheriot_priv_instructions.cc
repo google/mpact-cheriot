@@ -28,6 +28,14 @@ using UIntReg = uint32_t;
 
 void RiscVPrivMRet(const Instruction* inst) {
   auto* state = static_cast<CheriotState*>(inst->state());
+  if (!state->pcc()->HasPermission(
+          CheriotRegister::kPermitAccessSystemRegisters)) {
+    state->HandleCheriRegException(
+        inst, inst->address(),
+        ExceptionCode::kCapExPermitAccessSystemRegistersViolation,
+        state->pcc());
+    return;
+  }
   state->pcc()->CopyFrom(*state->mepcc());
   state->set_branch(true);
   auto* mstatus = state->mstatus();
