@@ -112,6 +112,7 @@ CheriotTop::~CheriotTop() {
   delete rv_bp_manager_;
   delete rv_ap_manager_;
   delete rv_ap_memory_if_;
+  state_->set_on_rv32e_change(nullptr);
   delete cheriot_decode_cache_;
   delete atomic_memory_;
   delete tagged_watcher_;
@@ -141,6 +142,10 @@ void CheriotTop::Initialize() {
 
   cheriot_decode_cache_ =
       generic::DecodeCache::Create({16 * 1024, 2}, cheriot_decoder_);
+  // The decoders apply the register profile, so a change drops cached
+  // instructions.
+  state_->set_on_rv32e_change(
+      [this]() { cheriot_decode_cache_->InvalidateAll(); });
   // Register instruction counter.
   CHECK_OK(AddCounter(&counter_num_instructions_))
       << "Failed to register instruction counter";

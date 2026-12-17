@@ -615,7 +615,7 @@ slot riscv32_cheriot : riscv32i, cheriot, riscv32_amo_arithmetic, riscv32c,
                        riscv32m, zicsr, privileged {
   default size = 4;
   default opcode =
-    disasm: "Illegal instruction at 0x%(@:08x)",
+    disasm: "Illegal instruction at %(@:08x)",
     semfunc: "&RiscVIllegalInstruction";
 }
 

@@ -433,7 +433,28 @@ class CheriotState : public generic::ArchState {
   DataBuffer* store_tags() const { return store_tags_; }
   void set_store_tags(DataBuffer* tags) { store_tags_ = tags; }
 
+  // RV32E register profile (CHERIoT): x16-x31 are reserved. While it is set,
+  // the decoders make an instruction naming one of them illegal, and misa
+  // reports base E instead of I.
+  bool rv32e() const { return rv32e_; }
+  void set_rv32e(bool value);
+  // Called when set_rv32e() changes the profile, so that instructions
+  // decoded under the old profile can be dropped.
+  void set_on_rv32e_change(absl::AnyInvocable<void()> callback) {
+    on_rv32e_change_ = std::move(callback);
+  }
+  // Set by the operand getters while an instruction is decoded.
+  bool decoded_register_above_x15() const {
+    return decoded_register_above_x15_;
+  }
+  void set_decoded_register_above_x15(bool value) {
+    decoded_register_above_x15_ = value;
+  }
+
  private:
+  bool rv32e_ = true;
+  absl::AnyInvocable<void()> on_rv32e_change_;
+  bool decoded_register_above_x15_ = false;
   InterruptCode PickInterrupt(uint32_t interrupts);
   // Core version. Expressed as an integer where as version * 100. Thus
   // version 1.0 is 100, and 1.5 is 150. Default is 1.0 (or 100).

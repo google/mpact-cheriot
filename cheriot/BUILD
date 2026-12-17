@@ -156,6 +156,7 @@ cc_library(
         "@abseil-cpp//absl/numeric:bits",
         "@abseil-cpp//absl/status",
         "@abseil-cpp//absl/strings",
+        "@abseil-cpp//absl/strings:str_format",
         "@mpact-riscv//riscv:riscv_state",
         "@mpact-riscv//riscv:stoull_wrapper",
         "@mpact-sim//mpact/sim/generic:arch_state",
@@ -399,6 +400,7 @@ cc_library(
         "riscv_cheriot_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_bin_fmt",
@@ -429,6 +431,7 @@ cc_library(
         "riscv_cheriot_rvv_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_rvv_bin_fmt",
@@ -459,6 +462,7 @@ cc_library(
         "riscv_cheriot_rvv_fp_encoding.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_getters",
         ":cheriot_state",
         ":riscv_cheriot_rvv_fp_bin_fmt",
@@ -763,6 +767,7 @@ cc_library(
         "test_rig_packets.h",
     ],
     deps = [
+        ":riscv_cheriot_instructions",
         ":cheriot_state",
         ":riscv_cheriot_bin_fmt",
         ":riscv_cheriot_decoder",
