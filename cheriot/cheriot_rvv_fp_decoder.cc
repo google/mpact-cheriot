@@ -18,6 +18,7 @@
 #include <string>
 
 #include "cheriot/cheriot_state.h"
+#include "cheriot/riscv_cheriot_i_instructions.h"
 #include "cheriot/riscv_cheriot_rvv_fp_decoder.h"
 #include "cheriot/riscv_cheriot_rvv_fp_encoding.h"
 #include "cheriot/riscv_cheriot_rvv_fp_enums.h"
@@ -94,8 +95,10 @@ generic::Instruction* CheriotRVVFPDecoder::DecodeInstruction(uint64_t address) {
 
   // Call the isa decoder to obtain a new instruction object for the instruction
   // word that was parsed above.
+  BeginRv32eDecode(state_);
   auto* instruction =
       cheriot_rvv_fp_isa_->Decode(address, cheriot_rvv_fp_encoding_);
+  ApplyRv32eRule(state_, iword, instruction);
   return instruction;
 }
 

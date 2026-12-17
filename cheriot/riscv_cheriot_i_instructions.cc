@@ -20,6 +20,7 @@
 #include <type_traits>
 
 #include "absl/log/log.h"
+#include "absl/strings/str_format.h"
 #include "cheriot/cheriot_register.h"
 #include "cheriot/cheriot_state.h"
 #include "cheriot/riscv_cheriot_instruction_helpers.h"
@@ -31,6 +32,32 @@ namespace sim {
 namespace cheriot {
 
 using EC = ::mpact::sim::riscv::ExceptionCode;
+
+void BeginRv32eDecode(CheriotState* state) {
+  state->set_decoded_register_above_x15(false);
+}
+
+void ApplyRv32eRule(CheriotState* state, uint32_t iword, Instruction* inst) {
+  if (!state->rv32e()) return;
+  // 16-bit encodings with a full register field, hints included (they decode
+  // without operands, so the getters do not see them): rd/rs1 is bits 11:7,
+  // rs2 bits 6:2.
+  unsigned op = iword & 3;
+  unsigned funct3 = (iword >> 13) & 7;
+  bool c_reg_above_x15 =
+      op != 3 &&
+      (((op == 1 || op == 2) && (funct3 == 0 || funct3 == 2 || funct3 == 3) &&
+        (iword & 0x800)) ||
+       (op == 2 && funct3 == 4 && (iword & 0x840)) ||
+       (op == 2 && funct3 >= 6 && (iword & 0x40)));
+  if (state->decoded_register_above_x15() || c_reg_above_x15) {
+    // All four decoders reserve opcode zero for the illegal instruction.
+    inst->set_opcode(0);
+    inst->SetDisassemblyString(
+        absl::StrFormat("Illegal instruction at 0x%08x", inst->address()));
+    inst->set_semantic_function(&RiscVIllegalInstruction);
+  }
+}
 
 void RiscVIllegalInstruction(const Instruction* inst) {
   auto* state = static_cast<CheriotState*>(inst->state());

@@ -33,7 +33,14 @@ namespace cheriot {
 
 using ::mpact::sim::generic::Instruction;
 
+class CheriotState;
+
 void RiscVIllegalInstruction(const Instruction* inst);
+
+// RV32E register rule, shared by every decoder front end: call
+// BeginRv32eDecode before the ISA decoder's Decode and ApplyRv32eRule after it.
+void BeginRv32eDecode(CheriotState* state);
+void ApplyRv32eRule(CheriotState* state, uint32_t iword, Instruction* inst);
 
 // No operands necessary for Nop. For now, all hint instructions should be
 // decoded as Nop.
