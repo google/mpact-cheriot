@@ -66,7 +66,6 @@ using ::mpact::sim::generic::ActionPointManagerBase;
 using ::mpact::sim::generic::BreakpointManager;
 using ::mpact::sim::riscv::RiscVActionPointMemoryInterface;
 using ::mpact::sim::util::Cache;
-using EC = ::mpact::sim::cheriot::ExceptionCode;
 using PB = ::mpact::sim::cheriot::CheriotRegister::PermissionBits;
 
 CheriotTop::CheriotTop(std::string name, CheriotState* state,
@@ -213,22 +212,8 @@ void CheriotTop::ConfigureCache(Cache*& cache, Config<std::string>& config) {
 }
 
 bool CheriotTop::ExecuteInstruction(Instruction* inst) {
-  // Check that pcc has tag set.
-  if (!pcc_->tag()) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExTagViolation, pcc_);
-    return true;
-  }
-  // Check that pcc has execute permission.
-  if (!pcc_->HasPermission(PB::kPermitExecute)) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExPermitExecuteViolation, pcc_);
-    return true;
-  }
-  // Check that pcc is within bounds.
-  if (!pcc_->IsInBounds(inst->address(), inst->size())) {
-    state_->HandleCheriRegException(inst, inst->address(),
-                                    EC::kCapExBoundsViolation, pcc_);
+  // Check PCC's tag, execute permission and bounds.
+  if (!state_->CheckPccFetch(inst)) {
     return true;
   }
   // Execute the instruction.
@@ -272,7 +257,7 @@ absl::Status CheriotTop::StepPastBreakpoint() {
   // Execute the real instruction.
   auto real_inst = cheriot_decode_cache_->GetDecodedInstruction(pc);
   real_inst->IncRef();
-  uint64_t next_pc = pc + real_inst->size();
+  uint32_t next_pc = pc + real_inst->size();
   bool executed = false;
   if (icache_) ICacheFetch(pc);
   do {
@@ -297,7 +282,7 @@ absl::Status CheriotTop::StepPastBreakpoint() {
       halt_reason_ = *HaltReason::kHardwareBreakpoint;
     }
   }
-  SetPc(next_pc);
+  state_->SetPc(next_pc);
   return absl::OkStatus();
 }
 
@@ -333,12 +318,12 @@ absl::StatusOr<int> CheriotTop::Step(int num) {
   // At the top of the loop this holds the address of the instruction to be
   // executed next. Post-loop it holds the address of the next instruction to
   // be executed.
-  uint64_t next_pc = pcc_->data_buffer()->Get<uint32_t>(0);
+  uint32_t next_pc = pcc_->address();
   // This holds the value of the current pc, and post-loop, the address of
   // the most recently executed instruction.
   uint64_t pc = next_pc;
   while (!halted_ && (count < num)) {
-    SetPc(pc);
+    state_->SetPc(pc);
     auto* inst = cheriot_decode_cache_->GetDecodedInstruction(pc);
     // Set the next_pc to the next sequential instruction.
     next_pc = pc + inst->size();
@@ -385,7 +370,10 @@ absl::StatusOr<int> CheriotTop::Step(int num) {
       halted_ = false;
       halt_reason_ = *HaltReason::kNone;
       need_to_step_over_ = false;
-      pc = state_->pc_operand()->AsUint64(0);
+      // The actual instruction may have branched. Keep its target even if
+      // this was the last requested step.
+      next_pc = pcc_->address();
+      pc = next_pc;
       continue;
     }
     break;
@@ -393,10 +381,10 @@ absl::StatusOr<int> CheriotTop::Step(int num) {
   // Update the pc register, now that it can be read.
   if (halt_reason_ == *HaltReason::kSoftwareBreakpoint) {
     // If at a breakpoint, keep the pc at the current value.
-    SetPc(pc);
+    state_->SetPc(pc);
   } else {
     // Otherwise set it to point to the next instruction.
-    SetPc(next_pc);
+    state_->SetPc(next_pc);
   }
   // If there is no halt request, there is no specific halt reason.
   if (!halted_) {
@@ -435,13 +423,13 @@ absl::Status CheriotTop::Run() {
     // At the top of the loop this holds the address of the instruction to be
     // executed next. Post-loop it holds the address of the next instruction to
     // be executed.
-    uint64_t next_pc = pcc_->data_buffer()->Get<uint32_t>(0);
+    uint32_t next_pc = pcc_->address();
     // This holds the value of the current pc, and post-loop, the address of
     // the most recently executed instruction.
     uint64_t pc = next_pc;
     while (!halted_) {
       auto* inst = cheriot_decode_cache_->GetDecodedInstruction(pc);
-      SetPc(pc);
+      state_->SetPc(pc);
       next_pc = pc + inst->size();
       bool executed = false;
       if (icache_) ICacheFetch(pc);
@@ -491,7 +479,9 @@ absl::Status CheriotTop::Run() {
         // Reset the halt reason and continue;
         halted_ = false;
         halt_reason_ = *HaltReason::kNone;
-        pc = state_->pc_operand()->AsUint64(0);
+        need_to_step_over_ = false;
+        next_pc = pcc_->address();
+        pc = next_pc;
         continue;
       }
       break;
@@ -499,10 +489,10 @@ absl::Status CheriotTop::Run() {
     // Update the pc register, now that it can be read.
     if (halt_reason_ == *HaltReason::kSoftwareBreakpoint) {
       // If at a breakpoint, keep the pc at the current value.
-      SetPc(pc);
+      state_->SetPc(pc);
     } else {
       // Otherwise set it to point to the next instruction.
-      SetPc(next_pc);
+      state_->SetPc(next_pc);
     }
     run_status_ = RunStatus::kHalted;
     // Notify that the run has completed.
@@ -980,14 +970,6 @@ void CheriotTop::RequestHalt(HaltReasonValueType halt_reason,
 
 void CheriotTop::RequestHalt(HaltReason halt_reason, const Instruction* inst) {
   RequestHalt(*halt_reason, inst);
-}
-
-void CheriotTop::SetPc(uint64_t value) {
-  if (pcc_->data_buffer()->size<uint8_t>() == 4) {
-    pcc_->data_buffer()->Set<uint32_t>(0, static_cast<uint32_t>(value));
-  } else {
-    pcc_->data_buffer()->Set<uint64_t>(0, value);
-  }
 }
 
 absl::Status CheriotTop::ResizeBranchTrace(size_t size) {

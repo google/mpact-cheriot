@@ -242,6 +242,11 @@ class CheriotState : public generic::ArchState {
     AddRegister(new_name, ptr->second);
     return absl::OkStatus();
   }
+  // Advance the PC without changing PCC's authority. The next instruction
+  // fetch checks its address and width against the original bounds.
+  void SetPc(uint32_t pc);
+  // Raise the fetch exception and return false if PCC disallows this fetch.
+  bool CheckPccFetch(const Instruction* inst);
   // This is called by instruction semantic functions to register a CHERIoT
   // specific exception.
   void HandleCheriRegException(const Instruction* inst, uint64_t epc,

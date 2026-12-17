@@ -35,6 +35,10 @@ class RiscVCheriotEncodingCommon {
   CheriotState* state() const { return state_; }
   uint32_t inst_word() const { return inst_word_; }
 
+  // Fetch width is defined by the encoding even when the generated decoder
+  // returns its default illegal opcode, whose size can be zero.
+  int instruction_size() const { return (inst_word_ & 3) == 3 ? 4 : 2; }
+
  protected:
   CheriotState* state_;
   uint32_t inst_word_;

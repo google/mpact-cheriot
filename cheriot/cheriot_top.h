@@ -170,8 +170,6 @@ class CheriotTop : public generic::Component, public CheriotDebugInterface {
   bool ExecuteInstruction(Instruction* inst);
   // Helper method to step past a breakpoint.
   absl::Status StepPastBreakpoint();
-  // Set the pc value.
-  void SetPc(uint64_t value);
   void ICacheFetch(uint64_t address);
   // Branch tracing.
   void AddToBranchTrace(uint64_t from, uint64_t to);

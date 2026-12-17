@@ -95,6 +95,7 @@ generic::Instruction* CheriotRVVDecoder::DecodeInstruction(uint64_t address) {
   // Call the isa decoder to obtain a new instruction object for the instruction
   // word that was parsed above.
   auto* instruction = cheriot_rvv_isa_->Decode(address, cheriot_rvv_encoding_);
+  instruction->set_size(cheriot_rvv_encoding_->instruction_size());
   return instruction;
 }
 
