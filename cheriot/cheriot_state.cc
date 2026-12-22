@@ -363,14 +363,14 @@ void CheriotState::Reset() {
   mtdc_->ResetMemoryRoot();
   mscratchc_->ResetSealingRoot();
   mstatus_->Set(CsrInfo<uint32_t>::kMstatusInitialValue);
-  mtval_->Set(0UL);
-  mshwm_->Set(0UL);
-  mshwmb_->Set(0UL);
-  mip_->Set(0UL);
-  mie_->Set(0UL);
-  csr_set_->GetCsr("minstret").value()->Set(0UL);
-  csr_set_->GetCsr("minstreth").value()->Set(0UL);
-  csr_set_->GetCsr("mcause").value()->Set(0UL);
+  mtval_->Set(uint64_t{0});
+  mshwm_->Set(uint64_t{0});
+  mshwmb_->Set(uint64_t{0});
+  mip_->Set(uint64_t{0});
+  mie_->Set(uint64_t{0});
+  csr_set_->GetCsr("minstret").value()->Set(uint64_t{0});
+  csr_set_->GetCsr("minstreth").value()->Set(uint64_t{0});
+  csr_set_->GetCsr("mcause").value()->Set(uint64_t{0});
   csr_set_->GetCsr("misa").value()->Set(CsrInfo<uint32_t>::kMisaInitialValue);
 }
 

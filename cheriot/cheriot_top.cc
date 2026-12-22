@@ -719,7 +719,8 @@ absl::StatusOr<size_t> CheriotTop::ReadMemory(uint64_t address, void* buffer,
   if (address > state_->max_physical_address()) {
     return absl::InvalidArgumentError("Invalid memory address");
   }
-  length = std::min(length, state_->max_physical_address() - address + 1);
+  length =
+      std::min<uint64_t>(length, state_->max_physical_address() - address + 1);
   auto* db = db_factory_.Allocate(length);
   // Load bypassing any watch points/semihosting.
   state_->tagged_memory()->Load(address, db, nullptr, nullptr);

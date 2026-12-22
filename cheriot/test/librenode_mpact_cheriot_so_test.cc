@@ -9,7 +9,11 @@
 
 namespace {
 
+#ifdef __APPLE__
+constexpr char kFileName[] = "librenode_mpact_cheriot.dylib";
+#else
 constexpr char kFileName[] = "librenode_mpact_cheriot.so";
+#endif
 
 constexpr char kDepotPath[] = "cheriot/";
 
