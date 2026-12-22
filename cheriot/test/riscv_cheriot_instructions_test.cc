@@ -1463,7 +1463,7 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   for (uint32_t o_type = 0; o_type < 18; o_type++) {
     c2_reg()->set_address(o_type);
     inst()->Execute(nullptr);
-    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b111);
+    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b1111);
     // For executable or illegal object types the tag will be false.
     if ((o_type <= 8) || (o_type > 15)) {
       EXPECT_FALSE(c3_reg()->tag());
@@ -1476,7 +1476,7 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   for (uint32_t o_type = 0; o_type < 18; o_type++) {
     c2_reg()->set_address(o_type);
     inst()->Execute(nullptr);
-    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b111);
+    EXPECT_EQ(c3_reg()->object_type(), o_type & 0b1111);
     // For executable object types the tag should be true.
     if ((o_type == OT::kInterruptInheritingSentry) ||
         (o_type == OT::kInterruptDisablingForwardSentry) ||
@@ -1495,14 +1495,32 @@ TEST_F(RiscVCheriotInstructionsTest, CSeal) {
   c2_reg()->set_address(14);
   c1_reg()->ResetMemoryRoot();
   inst()->Execute(nullptr);
-  EXPECT_EQ(c3_reg()->object_type(), 14 & 0b111);
+  EXPECT_EQ(c3_reg()->object_type(), 14);
   EXPECT_FALSE(c3_reg()->tag());
   // Attempt sealing using a sealed capability.
   c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(kDataSeal10);
   EXPECT_TRUE(c2_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
   inst()->Execute(nullptr);
-  EXPECT_EQ(c3_reg()->object_type(), 10 & 0b111);
+  EXPECT_EQ(c3_reg()->object_type(), kDataSeal10);
+  EXPECT_FALSE(c3_reg()->tag());
+  // Sealing type below the base.
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(kDataSeal10);
+  EXPECT_TRUE(c2_reg()->SetBounds(11, 1));
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+  // Missing seal permission.
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(kDataSeal10);
+  c2_reg()->ClearPermissions(PB::kPermitSeal);
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+  // Attempt sealing an already sealed capability.
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->set_address(kDataSeal10);
+  EXPECT_TRUE(c1_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
+  inst()->Execute(nullptr);
   EXPECT_FALSE(c3_reg()->tag());
 }
 
@@ -1829,12 +1847,11 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   // Set unsealing cap address to 10.
   c2_reg()->set_address(kDataSeal10);
   // If c1 is unsealed, it fails.
+  c1_reg()->ResetMemoryRoot();
   inst()->Execute(nullptr);
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
-  // Seal c1.
-  c1_reg()->ResetMemoryRoot();
   // Seal c1 with otype 10.
   EXPECT_TRUE(c1_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
   inst()->Execute(nullptr);
@@ -1850,20 +1867,42 @@ TEST_F(RiscVCheriotInstructionsTest, CUnseal) {
   EXPECT_NE(c3_reg()->permissions(), c1_reg()->permissions());
   EXPECT_EQ(c3_reg()->permissions() | PB::kPermitGlobal,
             c1_reg()->permissions());
-  // Set the wrong unsealing value.
+  // The address of c2 doesn't have to match the object type.
   c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(11);
+  EXPECT_TRUE(c2_reg()->SetBounds(kDataSeal10, 1));
+  inst()->Execute(nullptr);
+  EXPECT_TRUE(c3_reg()->tag());
+  // If the object type is equal to the top of c2 it fails.
+  c2_reg()->ResetSealingRoot();
+  EXPECT_TRUE(c2_reg()->SetBounds(9, 1));
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+  // If the object type is below the base of c2 it fails.
+  c2_reg()->ResetSealingRoot();
+  EXPECT_TRUE(c2_reg()->SetBounds(11, 1));
   inst()->Execute(nullptr);
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
   // If c2 is sealed it fails.
+  c2_reg()->ResetSealingRoot();
   c2_reg()->set_address(kDataSeal10);
   EXPECT_TRUE(c2_reg()->Seal(*(state()->sealing_root()), kDataSeal10).ok());
   inst()->Execute(nullptr);
   EXPECT_EQ(c3_reg()->object_type(), OT::kUnsealed);
   EXPECT_FALSE(c3_reg()->tag());
   EXPECT_EQ(c3_reg()->permissions(), c1_reg()->permissions());
+  // If c2 doesn't have unseal permission it fails.
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->ClearPermissions(PB::kPermitUnseal);
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
+  // If c2 is invalid it fails.
+  c2_reg()->ResetSealingRoot();
+  c2_reg()->Invalidate();
+  inst()->Execute(nullptr);
+  EXPECT_FALSE(c3_reg()->tag());
 }
 
 }  // namespace

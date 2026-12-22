@@ -532,11 +532,8 @@ void CheriotCSeal(const Instruction* instruction) {
   bool permitted = cs2->tag() && cs2->HasPermission(CapReg::kPermitSeal) &&
                    (object_type < cs2->top()) && (object_type >= cs2->base()) &&
                    permitted_otype && cs2->IsUnsealed();
-  auto cs2_address = cs2->address();
   cd->CopyFrom(*cs1);
-  cd->set_object_type(
-      cs2_address &
-      ((1 << (CapReg::kObjectType[0] - CapReg::kObjectType[1] + 1))) - 1);
+  cd->set_object_type(object_type);
   if (!permitted || !valid) cd->Invalidate();
 }
 
@@ -697,20 +694,16 @@ void CheriotCUnseal(const Instruction* instruction) {
   auto* cs1 = GetCapSource(instruction, 0);
   auto* cs2 = GetCapSource(instruction, 1);
   auto* cd = GetCapDest(instruction, 0);
-  bool valid = true;
-  if (!cs2->tag() || !cs1->IsSealed() || cs2->IsSealed() ||
-      (cs2->address() != cs1->object_type()) ||
-      !cs2->HasPermission(CapReg::kPermitUnseal) ||
-      (cs2->address() < cs2->base()) || (cs2->address() >= cs2->top())) {
-    valid = false;
-  }
+  bool permitted = cs2->tag() && cs1->IsSealed() && !cs2->IsSealed() &&
+                   cs2->IsInBounds(cs1->object_type(), 1) &&
+                   cs2->HasPermission(CapReg::kPermitUnseal);
   auto cs2_permissions = cs2->permissions();
   cd->CopyFrom(*cs1);
   if ((cs2_permissions & CapReg::kPermitGlobal) == 0) {
     cd->ClearPermissions(CapReg::kPermitGlobal);
   }
   cd->set_object_type(CapReg::kUnsealed);
-  if (!valid) cd->Invalidate();
+  if (!permitted) cd->Invalidate();
 }
 
 }  // namespace cheriot
