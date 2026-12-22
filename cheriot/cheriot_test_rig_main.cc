@@ -70,8 +70,10 @@ int main(int argc, char** argv) {
     return -1;
   }
   // Bind the socket.
-  const sockaddr_in trace_address_in = {
-      AF_INET, htons(absl::GetFlag(FLAGS_trace_port)), {INADDR_ANY}};
+  sockaddr_in trace_address_in = {};
+  trace_address_in.sin_family = AF_INET;
+  trace_address_in.sin_port = htons(absl::GetFlag(FLAGS_trace_port));
+  trace_address_in.sin_addr.s_addr = INADDR_ANY;
   int res =
       bind(trace_socket, reinterpret_cast<const sockaddr*>(&trace_address_in),
            sizeof(trace_address_in));
