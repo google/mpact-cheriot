@@ -350,7 +350,7 @@ absl::Status CheriotRenode::SetConfig(const char* config_names[],
   std::string dcache_cfg;
   uint64_t tagged_memory_base = 0;
   uint64_t tagged_memory_size = 0;
-  [[maybe_unused]] uint64_t revocation_memory_base = 0;
+  uint64_t revocation_memory_base = 0;
   uint64_t clint_mmr_base = 0;
   uint64_t clint_period = 100;  // 100 by default.
   bool do_inst_profile = false;
@@ -411,6 +411,11 @@ absl::Status CheriotRenode::SetConfig(const char* config_names[],
   CHECK_OK(router_->AddTarget<MemoryInterface>(
       tagged_memory_, tagged_memory_base,
       tagged_memory_base + tagged_memory_size - 1));
+  // The revocation bits cover the tagged memory.
+  if (revocation_memory_base != 0) {
+    cheriot_state_->SetRevocationMemory(revocation_memory_base,
+                                        tagged_memory_base, tagged_memory_size);
+  }
   // Memory mapped devices.
   if (clint_mmr_base != 0) {
     clint_ = new RiscVClint(clint_period, cheriot_top_->state()->mip());
