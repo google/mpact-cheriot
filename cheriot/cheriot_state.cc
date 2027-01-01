@@ -778,9 +778,10 @@ InterruptCode CheriotState::PickInterrupt(uint32_t interrupts) {
 bool CheriotState::MustRevoke(uint32_t address) const {
   uint64_t revocation_address =
       address & ~(static_cast<uint64_t>(kCapabilitySizeInBytes) - 1ULL);
-  // If the address is less than the revocation memory base, return false.
+  // Nothing outside of the RAM range is revoked.
   if (revocation_address < revocation_ram_base()) return false;
   uint64_t offset = (revocation_address - revocation_ram_base());
+  if (offset >= revocation_ram_size_) return false;
   uint64_t revocation_offset = offset >> 6;
   tagged_memory_->Load(revocation_mem_base() + revocation_offset,
                        revocation_db_, nullptr, nullptr);

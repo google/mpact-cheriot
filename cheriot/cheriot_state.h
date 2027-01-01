@@ -20,6 +20,7 @@
 #include <any>
 #include <cstdint>
 #include <deque>
+#include <limits>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -418,6 +419,14 @@ class CheriotState : public generic::ArchState {
   }
   uint64_t revocation_mem_base() const { return revocation_mem_base_; }
   uint64_t revocation_ram_base() const { return revocation_ram_base_; }
+  // Set the address of the revocation bits and the range of RAM they cover.
+  // Capabilities whose base is outside of that range are never revoked.
+  void SetRevocationMemory(uint64_t mem_base, uint64_t ram_base,
+                           uint64_t ram_size) {
+    revocation_mem_base_ = mem_base;
+    revocation_ram_base_ = ram_base;
+    revocation_ram_size_ = ram_size;
+  }
 
   // Tracing accessors.
   bool tracing_active() const { return tracing_active_; }
@@ -493,6 +502,8 @@ class CheriotState : public generic::ArchState {
   DataBuffer* revocation_db_ = nullptr;
   uint64_t revocation_mem_base_;
   uint64_t revocation_ram_base_;
+  // Unlimited by default.
+  uint64_t revocation_ram_size_ = std::numeric_limits<uint64_t>::max();
   // Active tracing flag.
   bool tracing_active_ = false;
   // Members for collecting trace data.

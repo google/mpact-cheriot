@@ -74,6 +74,31 @@ TEST(CheriotStateTest, Memory) {
   delete state;
 }
 
+// Check addresses inside and outside of the RAM range.
+TEST(CheriotStateTest, MustRevoke) {
+  constexpr uint32_t kBitsBase = 0x8000;
+  constexpr uint32_t kRamBase = 0x2000;
+  constexpr uint32_t kRamSize = 0x80;
+  TaggedFlatDemandMemory mem(8);
+
+  auto* state = new CheriotState("test", &mem, nullptr);
+  state->SetRevocationMemory(kBitsBase, kRamBase, kRamSize);
+  // Revoke the second and last 8 bytes of RAM, and the 8 bytes after it.
+  auto* db = state->db_factory()->Allocate<uint32_t>(1);
+  db->Set<uint32_t>(0, 0x0001'8002);
+  mem.Store(kBitsBase, db);
+  db->DecRef();
+
+  EXPECT_FALSE(state->MustRevoke(kRamBase - 8));
+  EXPECT_FALSE(state->MustRevoke(kRamBase));
+  EXPECT_TRUE(state->MustRevoke(kRamBase + 8));
+  EXPECT_TRUE(state->MustRevoke(kRamBase + 15));
+  EXPECT_FALSE(state->MustRevoke(kRamBase + 16));
+  EXPECT_TRUE(state->MustRevoke(kRamBase + kRamSize - 8));
+  EXPECT_FALSE(state->MustRevoke(kRamBase + kRamSize));
+  delete state;
+}
+
 TEST(CheriotStateTest, OutOfBoundLoad) {
   TaggedFlatDemandMemory mem(8);
 
